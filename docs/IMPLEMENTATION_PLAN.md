@@ -1,0 +1,158 @@
+# Tokologue Implementation Plan
+
+**Approach:** Build in small, reviewable tasks. Complete and validate each phase before moving on.
+
+## Phase 0 — Project foundation
+- Verify repository and toolchain.
+- Establish lint, typecheck and build.
+- Confirm environment-variable handling.
+- Establish GitHub repository and branch conventions.
+- Confirm Kilo Code reads the project rules and documentation.
+
+**Exit criteria:** clean install, app runs locally, checks pass, no secrets committed.
+
+## Phase 1 — Database foundation
+- Set up Supabase project and local CLI workflow.
+- Establish migration conventions.
+- Define core seller/shop ownership model.
+- Add baseline RLS strategy and test approach.
+
+**Exit criteria:** reviewed initial migrations apply cleanly; cross-tenant access is blocked.
+
+## Phase 2 — Authentication and seller accounts
+- Seller sign-up, sign-in and sign-out.
+- Seller profile and account ownership.
+- Protected seller routes.
+- Session handling and error states.
+
+**Exit criteria:** seller can securely access only their account workspace.
+
+## Phase 3 — Shop management
+- Create and edit shops.
+- Draft and publish workflow.
+- Shop lifecycle states.
+- Stable public shop URL/slug behaviour.
+- Trial eligibility foundation.
+
+**Exit criteria:** seller can manage multiple independent shops and publish intentionally.
+
+## Phase 4 — Product catalogue
+- Product create/edit.
+- Product images and storage policies.
+- Categories, tags and variants.
+- Product visibility, archive and delete behaviour.
+- Public product and shop pages.
+
+**Exit criteria:** seller manages a catalogue; only eligible public content is discoverable.
+
+## Phase 5 — Inventory
+- Tracked and untracked inventory modes.
+- Manual stock adjustments.
+- Inventory event history.
+- Out-of-stock behaviour.
+- Concurrency-safe stock operations.
+
+**Exit criteria:** stock cannot be oversold through accepted orders or concurrent requests.
+
+## Phase 6 — Customer discovery
+- Central discovery directory.
+- Global product search.
+- Shop-specific catalogue and search.
+- Product detail pages.
+- Direct shareable URLs.
+- Wishlist foundation.
+
+**Exit criteria:** customers can find and browse public products without an account.
+
+## Phase 7 — Cart, checkout and OTP
+- Single-shop cart.
+- Quantity and variant handling.
+- Checkout revalidation.
+- Phone OTP verification.
+- Fulfilment details and order notes.
+- Idempotent guest order submission.
+- Private tracking link generation.
+
+**Exit criteria:** verified guest can submit a valid order and receive a private tracking link.
+
+## Phase 8 — Order management
+- Seller order list and filters.
+- Pending order review.
+- Accept/reject workflow.
+- Atomic stock deduction.
+- Processing and fulfilment status updates.
+- Cancellation requests and stock restoration.
+- Append-only order status history.
+
+**Exit criteria:** seller can manage an order end-to-end without inventory inconsistencies.
+
+## Phase 9 — Guest tracking
+- Secure tracking endpoint/page.
+- Safe order summary and status history.
+- Token revocation/reissue.
+- Customer receipt confirmation and issue reporting.
+
+**Exit criteria:** customer can track only the order associated with their private token.
+
+## Phase 10 — Subscriptions and business records
+- Trial lifecycle.
+- Shop subscription states.
+- Billing provider boundary and verified webhooks.
+- Expiry and reactivation behaviour.
+- Standard and paid extended record retention.
+
+**Exit criteria:** subscription state is reliable and never causes unintended data deletion.
+
+## Phase 11 — Trust and administration
+- Complaint submission.
+- Evidence and seller response.
+- Moderator workflow.
+- Appeals.
+- Admin roles and audit logs.
+- Public trust summary rules.
+
+**Exit criteria:** complaints and moderation are auditable, proportionate and privacy-aware.
+
+## Phase 12 — Production readiness
+- End-to-end regression.
+- Security and RLS review.
+- Performance and mobile review.
+- Backup/restore test.
+- Monitoring and error reporting.
+- Production deployment and rollback plan.
+- Privacy/legal review before public launch.
+
+**Exit criteria:** critical journeys work reliably and operational safeguards are in place.
+
+## Mandatory cross-phase tests
+
+- Seller A cannot access Seller B's private records.
+- Unpublished or unlisted content is excluded from global discovery.
+- Customer cannot submit an order without verified phone number.
+- Cart prices and availability are revalidated at checkout.
+- Duplicate order submission does not create duplicate orders.
+- Seller acceptance deducts stock once.
+- Concurrent acceptances cannot oversell stock.
+- Multi-item acceptance fails entirely if any tracked item is unavailable.
+- Cancellation restores stock at most once.
+- Historical order snapshots do not change after product edits.
+- Guest tracking token cannot access another order.
+- Expired subscription does not delete shop or order records.
+- Webhook retries do not duplicate billing effects.
+- Moderation and admin actions are audited.
+
+## Kilo Code task protocol
+
+For each task, Kilo Code must:
+1. Read the relevant documentation and inspect existing code.
+2. State the proposed implementation briefly.
+3. Implement one coherent task.
+4. Add/update tests.
+5. Run relevant tests, lint, typecheck and build.
+6. Report changed files, migrations, checks, limitations and next task.
+
+Do not ask the agent to build an entire phase in one prompt. Break phases into small tasks with clear acceptance criteria.
+
+## Initial milestone
+
+The first milestone is repository readiness only. Do not begin authentication, database business tables or product features until the project foundation and repository workflow have been checked.

@@ -28,7 +28,7 @@ function App() {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-line bg-white px-5 py-6 lg:flex lg:flex-col">
-        <a href="/" className="mb-10 flex items-center gap-3 px-2">
+        <a href={import.meta.env.BASE_URL} className="mb-10 flex items-center gap-3 px-2">
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand text-lg font-bold text-white">t</span>
           <span>
             <span className="block text-lg font-semibold tracking-tight">tokologue</span>

@@ -13,6 +13,14 @@
 
 Use a modular monolith. Do not introduce microservices.
 
+### Hosting status (current vs. planned)
+
+The original production architecture proposal above designates **Cloudflare Pages** as the frontend host. That decision is **not** replaced. The current state is:
+
+- **Current development preview host: GitHub Pages.** The repository deploys a static build to GitHub Pages via `.github/workflows/main.yml` (push to `main`). The Vite `base` is derived from the repository name so assets resolve under `/tokologue-starter/`.
+- **Planned production host: Cloudflare Pages**, subject to a future explicit decision. The GitHub Pages deployment is a development/preview convenience and does not finalize the production hosting choice.
+- **SPA fallback:** the current app is a single static route, so no fallback is required yet. **Before any client-side routing is introduced** (e.g. protected seller routes, public product pages, guest tracking), GitHub Pages SPA fallback handling (a `404.html` copy of `index.html`) must be added, or the app must move to a host with native SPA rewrites. This must be resolved before Phase 2 introduces routes.
+
 ## 2. Architecture principles
 
 - PostgreSQL is the source of truth.

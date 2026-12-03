@@ -1,0 +1,117 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthContext, type AuthContextValue } from '../auth/auth-context'
+import { useCreateSellerAccount, useSellerAccounts } from './useSellerAccounts'
+
+const { fromMock } = vi.hoisted(() => ({ fromMock: vi.fn() }))
+vi.mock('../../lib/supabase', () => ({
+  isSupabaseConfigured: true,
+  supabase: { from: fromMock },
+}))
+
+const user = { id: 'user-1' } as unknown as AuthContextValue['user']
+
+const base: AuthContextValue = {
+  session: null,
+  user,
+  status: 'signed-in',
+  isLoading: false,
+  error: null,
+  signIn: vi.fn(),
+  signUp: vi.fn(),
+  signOut: vi.fn(),
+}
+
+function makeWrapper(value: AuthContextValue) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+      </QueryClientProvider>
+    )
+  }
+}
+
+beforeEach(() => {
+  fromMock.mockReset()
+})
+
+describe('useSellerAccounts', () => {
+  it('loads accounts with role and owner flag scoped to the user', async () => {
+    fromMock.mockReturnValue({
+      select: () =>
+        Promise.resolve({
+          data: [
+            {
+              id: 'acc-1',
+              name: 'Shop A',
+              owner_profile_id: 'user-1',
+              seller_account_users: [{ role: 'owner' }],
+            },
+          ],
+          error: null,
+        }),
+    })
+
+    const { result } = renderHook(() => useSellerAccounts(), { wrapper: makeWrapper(base) })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.[0]).toMatchObject({
+      id: 'acc-1',
+      name: 'Shop A',
+      role: 'owner',
+      isOwner: true,
+      ownerProfileId: 'user-1',
+    })
+  })
+
+  it('surfaces query errors', async () => {
+    fromMock.mockReturnValue({
+      select: () => Promise.resolve({ data: null, error: new Error('boom') }),
+    })
+
+    const { result } = renderHook(() => useSellerAccounts(), { wrapper: makeWrapper(base) })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+  })
+})
+
+describe('useCreateSellerAccount', () => {
+  it('inserts using the trusted session user id and trims the name', async () => {
+    const single = vi.fn(() => Promise.resolve({ data: { id: 'acc-1' }, error: null }))
+    const insert = vi.fn(() => ({ select: () => ({ single }) }))
+    fromMock.mockReturnValue({
+      select: () => Promise.resolve({ data: [], error: null }),
+      insert,
+    })
+
+    const { result } = renderHook(() => useCreateSellerAccount(), { wrapper: makeWrapper(base) })
+
+    result.current.mutate('  My Business  ')
+
+    await waitFor(() =>
+      expect(insert).toHaveBeenCalledWith({ owner_profile_id: 'user-1', name: 'My Business' }),
+    )
+  })
+
+  it('propagates duplicate (23505) errors', async () => {
+    const single = vi.fn(() =>
+      Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate' } }),
+    )
+    const insert = vi.fn(() => ({ select: () => ({ single }) }))
+    fromMock.mockReturnValue({
+      select: () => Promise.resolve({ data: [], error: null }),
+      insert,
+    })
+
+    const { result } = renderHook(() => useCreateSellerAccount(), { wrapper: makeWrapper(base) })
+
+    result.current.mutate('My Business')
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect((result.current.error as { code?: string }).code).toBe('23505')
+  })
+})

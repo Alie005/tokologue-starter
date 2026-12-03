@@ -12,6 +12,7 @@ dist-ssr/
 .env
 .env.*
 !.env.example
+.env.local
 
 # Logs
 logs/
@@ -31,3 +32,5 @@ coverage/
 
 # Supabase local state
 supabase/.temp/
+
+

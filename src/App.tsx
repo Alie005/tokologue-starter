@@ -14,6 +14,14 @@ import {
   Store,
   Users,
 } from 'lucide-react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './features/auth/auth-context'
+import { AuthScreen } from './features/auth/AuthScreen'
+import { AuthRoute } from './features/auth/AuthRoute'
+import { ProtectedRoute } from './features/auth/ProtectedRoute'
+import { ConfigurationNotice, LoadingScreen } from './features/auth/AuthStatus'
+import { SignOutButton } from './features/auth/SignOutButton'
+import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
 
 const navigation = [
   { label: 'Overview', icon: LayoutDashboard, active: true },
@@ -24,7 +32,7 @@ const navigation = [
   { label: 'Customers', icon: Users },
 ]
 
-function App() {
+function SellerWorkspace() {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-line bg-white px-5 py-6 lg:flex lg:flex-col">
@@ -79,6 +87,7 @@ function App() {
               <span className="hidden font-medium sm:inline">Starter account</span>
               <ChevronDown size={15} className="text-muted" />
             </button>
+            <SignOutButton />
           </div>
         </header>
 
@@ -162,4 +171,39 @@ function App() {
   )
 }
 
-export default App
+export default function App() {
+  const { status } = useAuth()
+
+  if (status === 'loading') {
+    return <LoadingScreen />
+  }
+
+  if (status === 'unconfigured') {
+    return <ConfigurationNotice />
+  }
+
+  return (
+    <Routes>
+      <Route element={<AuthRoute />}>
+        <Route path="/auth" element={<AuthScreen />} />
+      </Route>
+      <Route element={<ProtectedRoute />}>
+        <Route
+          path="/workspace"
+          element={
+            <SellerAccountWorkspace>
+              <SellerWorkspace />
+            </SellerAccountWorkspace>
+          }
+        />
+      </Route>
+      <Route path="/" element={<IndexRedirect />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+function IndexRedirect() {
+  const { status } = useAuth()
+  return <Navigate to={status === 'signed-in' ? '/workspace' : '/auth'} replace />
+}

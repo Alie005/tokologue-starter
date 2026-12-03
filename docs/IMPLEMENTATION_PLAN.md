@@ -11,13 +11,21 @@
 
 **Exit criteria:** clean install, app runs locally, checks pass, no secrets committed.
 
-## Phase 1 — Database foundation
+## Phase 1 — Database foundation — COMPLETE (staging + production)
 - Set up Supabase project and local CLI workflow.
 - Establish migration conventions.
 - Define core seller/shop ownership model.
 - Add baseline RLS strategy and test approach.
 
 **Exit criteria:** reviewed initial migrations apply cleanly; cross-tenant access is blocked.
+
+**Status:** Complete in both environments. Migrations applied in order:
+`202612020001_phase1_identity_shops.sql`, `202612020002_phase1_grants.sql`,
+`202612020003_phase1_restrict_privileges.sql`.
+- Staging `tokologue-staging` (ref `koqokicttxpspgwsvutf`): applied; ACL verified; `supabase/tests/rls_phase1.sql` passed.
+- Production `tokologue` (ref `vyogotwoetadlekygsvw`): applied; ACL verified; `supabase/tests/rls_phase1.sql` passed.
+
+This closes the database foundation only; it is not a security audit or production launch readiness. See `docs/DATABASE.md` for the permission matrix and details.
 
 ## Phase 2 — Authentication and seller accounts
 - Seller sign-up, sign-in and sign-out.
@@ -26,6 +34,8 @@
 - Session handling and error states.
 
 **Exit criteria:** seller can securely access only their account workspace.
+
+**Status (in progress):** T1 auth foundation, T2 profile-on-signup trigger (applied to staging), T3 auth UI, T4 routing + protected routes + GitHub Pages SPA fallback, and T5 seller-account ownership with **automatic** account creation (migrations `202612030002` unique owner + `202612030003` auto seller account + `202612030004` backfill of pre-existing profiles; TanStack Query hooks; recovery-only onboarding with persistent sign-out) are implemented. See `docs/ROUTING.md`.
 
 ## Phase 3 — Shop management
 - Create and edit shops.

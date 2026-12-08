@@ -1,5 +1,7 @@
 # Tokologue
 
+available at: https://alie005.github.io/tokologue-starter/
+
 Tokologue is a digital catalogue and order-management platform. It helps sellers present products, receive structured customer orders, manage inventory and track fulfilment — while buyers and sellers continue arranging payment and delivery independently.
 
 This repository is the **initial development foundation**, not a finished product. The dashboard currently contains starter UI only. Authentication, database access and business workflows have not yet been implemented.

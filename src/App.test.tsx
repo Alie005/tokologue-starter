@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -11,13 +12,28 @@ vi.mock('./lib/supabase', () => ({
 }))
 
 vi.mock('./features/shops/useSellerAccounts', () => ({
-  useSellerAccounts: () => ({ isLoading: false, isError: false, data: [{ id: 'acc-1' }] }),
+  useSellerAccounts: () => ({
+    isLoading: false,
+    isError: false,
+    data: [
+      {
+        id: 'acc-1',
+        name: 'Starter account',
+        ownerProfileId: 'user-1',
+        role: 'owner',
+        isOwner: true,
+      },
+    ],
+  }),
   useCreateSellerAccount: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+vi.mock('./features/shops/useShops', () => ({
+  useCreateShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 const signedIn: AuthContextValue = {
   session: null,
-  user: null,
+  user: { id: 'user-1' } as unknown as AuthContextValue['user'],
   status: 'signed-in',
   isLoading: false,
   error: null,
@@ -42,6 +58,23 @@ describe('App', () => {
       'href',
       import.meta.env.BASE_URL,
     )
+  })
+
+  it('opens the shop creation form from the workspace action', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/workspace']}>
+        <AuthContext.Provider value={signedIn}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Create a shop' }))
+
+    expect(screen.getByRole('heading', { name: 'Create a shop' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Shop name')).toBeInTheDocument()
+    expect(screen.getByText('Seller account:')).toBeInTheDocument()
   })
 
   it('shows the configuration notice when Supabase is unconfigured', () => {

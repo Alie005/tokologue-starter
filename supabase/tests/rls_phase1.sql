@@ -11,24 +11,23 @@
 -- The tests use `request.jwt.claims` + `role` switching so that `auth.uid()`
 -- resolves to the acting user, exactly as it does for real authenticated
 -- requests. `auth.users` rows are inserted with the minimum required columns.
+-- Phase 2 triggers automatically create profiles, seller_accounts, and owner
+-- memberships from the auth.users insert.
 
 begin;
 
 -- ---------------------------------------------------------------------------
--- Fixtures: two sellers (A and B) with profiles.
+-- Fixtures: three sellers (A, B, C) via auth.users only.
+-- Phase 2 triggers create profiles, seller_accounts, and owner memberships.
 -- ---------------------------------------------------------------------------
 insert into auth.users (id, email, aud, role) values
   ('11111111-1111-1111-1111-111111111111', 'seller-a@example.test', 'authenticated', 'authenticated'),
   ('22222222-2222-2222-2222-222222222222', 'seller-b@example.test', 'authenticated', 'authenticated'),
   ('33333333-3333-3333-3333-333333333333', 'seller-c@example.test', 'authenticated', 'authenticated');
 
-insert into public.profiles (id, display_name) values
-  ('11111111-1111-1111-1111-111111111111', 'Seller A'),
-  ('22222222-2222-2222-2222-222222222222', 'Seller B'),
-  ('33333333-3333-3333-3333-333333333333', 'Seller C');
-
 -- ---------------------------------------------------------------------------
--- Seller A: create account + shop, read own data (authorized access).
+-- Seller A: create shop, read own data (authorized access).
+-- Profile, seller_account, and owner membership are auto-created by triggers.
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -42,9 +41,7 @@ begin
     '11111111-1111-1111-1111-111111111111', true);
   set local role authenticated;
 
-  insert into public.seller_accounts (owner_profile_id, name)
-    values ('11111111-1111-1111-1111-111111111111', 'Seller A Co');
-
+  -- Auto-created seller_account for Seller A.
   select id into v_account
     from public.seller_accounts
     where owner_profile_id = '11111111-1111-1111-1111-111111111111';
@@ -53,7 +50,7 @@ begin
     values (v_account, 'Seller A Shop', 'seller-a-shop')
     returning id into v_shop;
 
-  -- Owner membership was created automatically.
+  -- Owner membership was created automatically by trigger.
   select count(*) into v_count from public.seller_account_users
     where seller_account_id = v_account
       and profile_id = '11111111-1111-1111-1111-111111111111';
@@ -141,7 +138,7 @@ reset role;
 -- ---------------------------------------------------------------------------
 do $$
 declare
-  v_a_account uuid := '11111111-1111-1111-1111-111111111111';
+  v_a_account uuid;
   v_count int;
   v_blocked boolean := false;
 begin

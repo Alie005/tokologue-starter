@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   ArrowUpRight,
   Bell,
@@ -21,7 +22,9 @@ import { AuthRoute } from './features/auth/AuthRoute'
 import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { ConfigurationNotice, LoadingScreen } from './features/auth/AuthStatus'
 import { SignOutButton } from './features/auth/SignOutButton'
+import { ShopCreationForm } from './features/shops/ShopCreationForm'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
+import { useSellerAccounts } from './features/shops/useSellerAccounts'
 
 const navigation = [
   { label: 'Overview', icon: LayoutDashboard, active: true },
@@ -33,6 +36,9 @@ const navigation = [
 ]
 
 function SellerWorkspace() {
+  const { data: sellerAccounts = [] } = useSellerAccounts()
+  const [isCreatingShop, setIsCreatingShop] = useState(false)
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-line bg-white px-5 py-6 lg:flex lg:flex-col">
@@ -98,10 +104,25 @@ function SellerWorkspace() {
               <h1 className="text-3xl font-semibold tracking-tight md:text-[2.15rem]">Good things start here.</h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Set up your first shop, add products and get ready to receive orders.</p>
             </div>
-            <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark">
-              <Plus size={17} /> Create your first shop
+            <button
+              type="button"
+              aria-expanded={isCreatingShop}
+              aria-controls="shop-creation-panel"
+              onClick={() => setIsCreatingShop((open) => !open)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
+            >
+              <Plus size={17} /> Create a shop
             </button>
           </div>
+
+          {isCreatingShop ? (
+            <div id="shop-creation-panel">
+              <ShopCreationForm
+                sellerAccounts={sellerAccounts}
+                onClose={() => setIsCreatingShop(false)}
+              />
+            </div>
+          ) : null}
 
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Workspace summary">
             {[

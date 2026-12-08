@@ -46,6 +46,18 @@ This closes the database foundation only; it is not a security audit or producti
 
 **Exit criteria:** seller can manage multiple independent shops and publish intentionally.
 
+**Status (Task 1 complete):** Security review corrections applied to Phase 3 migrations:
+- `202612070001_shop_slug_management.sql`: slug collision constraint-name check added (Fix 6)
+- `202612070002_shop_info_and_trial_foundation.sql`: 5 fixes applied
+  - Trial activation RLS conflict fixed with SECURITY DEFINER + membership check (Fix 1)
+  - INSERT/UPDATE publication paths both set published_at (Fix 2)
+  - Admin states (suspended/deleted) restricted to owner (Fix 3)
+  - social_links JSONB validated for allowed keys only (Fix 4)
+  - Trial helper EXECUTE revoked from public/anon/authenticated (Fix 5)
+- Tests updated: `shop_slug_management.sql` (Test 9), `shop_info_and_trial_foundation.sql` (Tests 13-19)
+- All checks pass: typecheck ✓, lint ✓, test 44/44 ✓, build ✓
+- Ready for staging migration apply and security review
+
 ## Phase 4 — Product catalogue
 - Product create/edit.
 - Product images and storage policies.

@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
-import { useCreateShop, useShop, useUpdateShop, type ShopRecord } from './useShops'
+import { useCreateShop, useShop, useShopBySlug, useUpdateShop, type ShopRecord } from './useShops'
 
 const { fromMock } = vi.hoisted(() => ({ fromMock: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({
@@ -158,6 +158,80 @@ describe('useShop', () => {
   })
 })
 
+describe('useShopBySlug', () => {
+  it('scopes an exact slug lookup to the selected seller account', async () => {
+    const shop = {
+      id: 'shop-1',
+      seller_account_id: 'account-2',
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      status: 'draft',
+      description: 'A neighborhood shop',
+    }
+    const maybeSingle = vi.fn(() => Promise.resolve({ data: shop, error: null }))
+    const eq = vi.fn()
+    const query = { eq, maybeSingle }
+    eq.mockReturnValue(query)
+    const select = vi.fn(() => query)
+    fromMock.mockReturnValue({ select })
+
+    const { result } = renderHook(() => useShopBySlug('account-2', 'corner-shop'), {
+      wrapper: makeWrapper(signedIn),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(fromMock).toHaveBeenCalledWith('shops')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description')
+    expect(eq).toHaveBeenNthCalledWith(1, 'seller_account_id', 'account-2')
+    expect(eq).toHaveBeenNthCalledWith(2, 'slug', 'corner-shop')
+    expect(result.current.data).toMatchObject({
+      id: 'shop-1',
+      sellerAccountId: 'account-2',
+      slug: 'corner-shop',
+    })
+  })
+
+  it('returns no match when no accessible shop has the slug', async () => {
+    const maybeSingle = vi.fn(() => Promise.resolve({ data: null, error: null }))
+    const eq = vi.fn()
+    const query = { eq, maybeSingle }
+    eq.mockReturnValue(query)
+    fromMock.mockReturnValue({ select: () => query })
+
+    const { result } = renderHook(() => useShopBySlug('account-1', 'missing-shop'), {
+      wrapper: makeWrapper(signedIn),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toBeNull()
+  })
+
+  it('does not request a shop without an authenticated user', () => {
+    const { result } = renderHook(() => useShopBySlug('account-1', 'corner-shop'), {
+      wrapper: makeWrapper({ ...signedIn, user: null, status: 'signed-out' }),
+    })
+
+    expect(result.current.isFetching).toBe(false)
+    expect(fromMock).not.toHaveBeenCalled()
+  })
+
+  it('surfaces authentication and database errors from the lookup', async () => {
+    const databaseError = { code: 'PGRST301', message: 'JWT expired', status: 401 }
+    const maybeSingle = vi.fn(() => Promise.resolve({ data: null, error: databaseError }))
+    const eq = vi.fn()
+    const query = { eq, maybeSingle }
+    eq.mockReturnValue(query)
+    fromMock.mockReturnValue({ select: () => query })
+
+    const { result } = renderHook(() => useShopBySlug('account-1', 'corner-shop'), {
+      wrapper: makeWrapper(signedIn),
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toEqual(databaseError)
+  })
+})
+
 describe('useUpdateShop', () => {
   it('updates only editable fields and invalidates shop data using the returned identity', async () => {
     const updatedShop = {
@@ -197,9 +271,13 @@ describe('useUpdateShop', () => {
       sellerAccountId: 'account-1',
       name: 'New Name',
       slug: 'corner-shop',
+      status: 'draft',
       description: null,
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['shop', 'user-1', 'shop-1'] })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['shop-by-slug', 'user-1', 'account-1', 'corner-shop'],
+    })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['shops', 'account-1'] })
   })
 

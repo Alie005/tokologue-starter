@@ -23,6 +23,7 @@ import { ProtectedRoute } from './features/auth/ProtectedRoute'
 import { ConfigurationNotice, LoadingScreen } from './features/auth/AuthStatus'
 import { SignOutButton } from './features/auth/SignOutButton'
 import { ShopCreationForm } from './features/shops/ShopCreationForm'
+import { ShopLookupForm } from './features/shops/ShopLookupForm'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
 import { useSellerAccounts } from './features/shops/useSellerAccounts'
 
@@ -38,6 +39,7 @@ const navigation = [
 function SellerWorkspace() {
   const { data: sellerAccounts = [] } = useSellerAccounts()
   const [isCreatingShop, setIsCreatingShop] = useState(false)
+  const [isFindingShop, setIsFindingShop] = useState(false)
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -104,15 +106,32 @@ function SellerWorkspace() {
               <h1 className="text-3xl font-semibold tracking-tight md:text-[2.15rem]">Good things start here.</h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Set up your first shop, add products and get ready to receive orders.</p>
             </div>
-            <button
-              type="button"
-              aria-expanded={isCreatingShop}
-              aria-controls="shop-creation-panel"
-              onClick={() => setIsCreatingShop((open) => !open)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
-            >
-              <Plus size={17} /> Create a shop
-            </button>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                aria-expanded={isCreatingShop}
+                aria-controls="shop-creation-panel"
+                onClick={() => {
+                  setIsFindingShop(false)
+                  setIsCreatingShop((open) => !open)
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
+              >
+                <Plus size={17} /> Create a shop
+              </button>
+              <button
+                type="button"
+                aria-expanded={isFindingShop}
+                aria-controls="shop-lookup-panel"
+                onClick={() => {
+                  setIsCreatingShop(false)
+                  setIsFindingShop((open) => !open)
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-3 text-sm font-semibold text-ink transition hover:bg-canvas"
+              >
+                <Store size={17} /> Find existing shop
+              </button>
+            </div>
           </div>
 
           {isCreatingShop ? (
@@ -121,6 +140,11 @@ function SellerWorkspace() {
                 sellerAccounts={sellerAccounts}
                 onClose={() => setIsCreatingShop(false)}
               />
+            </div>
+          ) : null}
+          {isFindingShop ? (
+            <div id="shop-lookup-panel">
+              <ShopLookupForm sellerAccounts={sellerAccounts} />
             </div>
           ) : null}
 
@@ -177,7 +201,7 @@ function SellerWorkspace() {
               <h2 className="max-w-xs text-2xl font-semibold leading-tight tracking-tight">Your catalogue. Your customers. Your way.</h2>
               <p className="mt-3 text-sm leading-6 text-white/75">Tokologue gives your business a clear place to show products and manage incoming orders — while you stay in control of payment and delivery.</p>
               <div className="mt-8 border-t border-white/20 pt-5">
-                <p className="text-xs leading-5 text-white/70">This is starter interface content. Shop creation and dashboard actions will be connected in upcoming development tasks.</p>
+                <p className="text-xs leading-5 text-white/70">Create shops, find them by public URL slug, and edit shop names and descriptions.</p>
               </div>
             </div>
           </section>

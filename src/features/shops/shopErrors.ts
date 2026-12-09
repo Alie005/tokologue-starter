@@ -17,18 +17,24 @@ function getErrorDetails(error: unknown): ErrorDetails {
   }
 }
 
-export function getShopErrorMessage(error: unknown, action: 'create' | 'edit'): string {
+export function getShopErrorMessage(error: unknown, action: 'create' | 'edit' | 'find'): string {
   const details = getErrorDetails(error)
 
   if (details.status === 401 || details.code === 'PGRST301') {
     return 'Your session has expired. Sign in again, then retry.'
   }
   if (details.status === 403 || details.code === '42501') {
+    if (action === 'find') {
+      return "Shop not found or you don't have access."
+    }
     return action === 'edit'
       ? 'You do not have permission to edit this shop.'
       : 'You do not have permission to create a shop under this seller account.'
   }
   if (details.code === 'PGRST116') {
+    if (action === 'find') {
+      return "Shop not found or you don't have access."
+    }
     return 'This shop was not found or you do not have permission to edit it.'
   }
   if (details.code === '23502' || details.code === '23514') {
@@ -38,5 +44,6 @@ export function getShopErrorMessage(error: unknown, action: 'create' | 'edit'): 
     return 'A unique public URL could not be assigned. Please try again.'
   }
 
-  return details.message ?? `Could not ${action} the shop. Please try again.`
+  const actionLabel = action === 'find' ? 'find' : action
+  return details.message ?? `Could not ${actionLabel} the shop. Please try again.`
 }

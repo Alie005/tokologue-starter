@@ -29,6 +29,14 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
 }))
 vi.mock('./features/shops/useShops', () => ({
   useCreateShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useShopBySlug: () => ({
+    data: null,
+    error: null,
+    isLoading: false,
+    isError: false,
+    isSuccess: false,
+    isFetching: false,
+  }),
 }))
 
 const signedIn: AuthContextValue = {
@@ -75,6 +83,22 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Create a shop' })).toBeInTheDocument()
     expect(screen.getByLabelText('Shop name')).toBeInTheDocument()
     expect(screen.getByText('Seller account:')).toBeInTheDocument()
+  })
+
+  it('opens the existing-shop lookup from the workspace action', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/workspace']}>
+        <AuthContext.Provider value={signedIn}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Find existing shop' }))
+
+    expect(screen.getByRole('heading', { name: 'Find existing shop' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Public URL slug')).toBeInTheDocument()
   })
 
   it('shows the configuration notice when Supabase is unconfigured', () => {

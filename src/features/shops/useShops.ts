@@ -69,6 +69,37 @@ export function useShop(shopId: string) {
   })
 }
 
+export function useShopBySlug(sellerAccountId: string, slug: string) {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+
+  return useQuery({
+    queryKey: ['shop-by-slug', userId, sellerAccountId, slug],
+    enabled: Boolean(userId) && Boolean(sellerAccountId) && Boolean(slug) && Boolean(supabase),
+    queryFn: async (): Promise<ShopRecord | null> => {
+      if (!userId) {
+        throw new Error('You must be signed in to find a shop.')
+      }
+      if (!supabase) {
+        throw new Error('Supabase is not configured.')
+      }
+
+      const { data, error } = await supabase
+        .from('shops')
+        .select('id, seller_account_id, name, slug, status, description')
+        .eq('seller_account_id', sellerAccountId)
+        .eq('slug', slug)
+        .maybeSingle()
+
+      if (error) {
+        throw error
+      }
+
+      return data ? mapShop(data as RawShop) : null
+    },
+  })
+}
+
 export function useCreateShop() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -162,6 +193,9 @@ export function useUpdateShop() {
     onSuccess: async (shop) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['shop', userId, shop.id] }),
+        queryClient.invalidateQueries({
+          queryKey: ['shop-by-slug', userId, shop.sellerAccountId, shop.slug],
+        }),
         queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
       ])
     },

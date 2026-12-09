@@ -6,6 +6,7 @@ export type SellerAccountRole = 'owner' | 'admin' | 'member'
 
 export interface SellerAccount {
   id: string
+  sellerId: string
   name: string
   ownerProfileId: string
   role: SellerAccountRole
@@ -14,6 +15,7 @@ export interface SellerAccount {
 
 interface RawAccount {
   id: string
+  seller_id: string
   name: string
   owner_profile_id: string
   seller_account_users: { role: SellerAccountRole }[] | null
@@ -23,6 +25,7 @@ function mapAccount(raw: RawAccount, userId: string): SellerAccount {
   const role = raw.seller_account_users?.[0]?.role ?? 'member'
   return {
     id: raw.id,
+    sellerId: raw.seller_id,
     name: raw.name,
     ownerProfileId: raw.owner_profile_id,
     role,
@@ -43,7 +46,7 @@ export function useSellerAccounts() {
       }
       const { data, error } = await supabase
         .from('seller_accounts')
-        .select('id, name, owner_profile_id, seller_account_users(role)')
+        .select('id, seller_id, name, owner_profile_id, seller_account_users(role)')
       if (error) {
         throw error
       }

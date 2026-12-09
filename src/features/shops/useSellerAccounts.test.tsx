@@ -41,26 +41,33 @@ beforeEach(() => {
 
 describe('useSellerAccounts', () => {
   it('loads accounts with role and owner flag scoped to the user', async () => {
+    const select = vi.fn(() =>
+      Promise.resolve({
+        data: [
+          {
+            id: 'acc-1',
+            seller_id: 'SEL-AB12CD34EF56A789',
+            name: 'Shop A',
+            owner_profile_id: 'user-1',
+            seller_account_users: [{ role: 'owner' }],
+          },
+        ],
+        error: null,
+      }),
+    )
     fromMock.mockReturnValue({
-      select: () =>
-        Promise.resolve({
-          data: [
-            {
-              id: 'acc-1',
-              name: 'Shop A',
-              owner_profile_id: 'user-1',
-              seller_account_users: [{ role: 'owner' }],
-            },
-          ],
-          error: null,
-        }),
+      select,
     })
 
     const { result } = renderHook(() => useSellerAccounts(), { wrapper: makeWrapper(base) })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(select).toHaveBeenCalledWith(
+      'id, seller_id, name, owner_profile_id, seller_account_users(role)',
+    )
     expect(result.current.data?.[0]).toMatchObject({
       id: 'acc-1',
+      sellerId: 'SEL-AB12CD34EF56A789',
       name: 'Shop A',
       role: 'owner',
       isOwner: true,

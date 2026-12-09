@@ -27,6 +27,7 @@ vi.mock('./useShops', () => ({
 const sellerAccounts: SellerAccount[] = [
   {
     id: 'account-1',
+    sellerId: 'SEL-0000000000000001',
     name: 'Account Display Name',
     ownerProfileId: 'user-1',
     role: 'owner',
@@ -34,6 +35,7 @@ const sellerAccounts: SellerAccount[] = [
   },
   {
     id: 'account-2',
+    sellerId: 'SEL-0000000000000002',
     name: 'Another Account',
     ownerProfileId: 'user-2',
     role: 'member',

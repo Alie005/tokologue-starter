@@ -3,11 +3,21 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
-import { useCreateShop, useShop, useShopBySlug, useUpdateShop, type ShopRecord } from './useShops'
+import {
+  useCreateShop,
+  usePublicShop,
+  useShop,
+  useShopBySlug,
+  useUpdateShop,
+  type ShopRecord,
+} from './useShops'
 
-const { fromMock } = vi.hoisted(() => ({ fromMock: vi.fn() }))
+const { fromMock, rpcMock } = vi.hoisted(() => ({
+  fromMock: vi.fn(),
+  rpcMock: vi.fn(),
+}))
 vi.mock('../../lib/supabase', () => ({
-  supabase: { from: fromMock },
+  supabase: { from: fromMock, rpc: rpcMock },
 }))
 
 const signedInUser = { id: 'user-1' } as unknown as AuthContextValue['user']
@@ -39,6 +49,63 @@ function makeWrapperWithClient(value: AuthContextValue, client: QueryClient) {
 
 beforeEach(() => {
   fromMock.mockReset()
+  rpcMock.mockReset()
+})
+
+describe('usePublicShop', () => {
+  it('calls the public RPC without authentication and maps approved fields only', async () => {
+    rpcMock.mockResolvedValue({
+      data: [{
+        name: 'Corner Shop',
+        slug: 'corner-shop',
+        description: 'A neighborhood shop',
+        social_links: { instagram: 'https://instagram.com/corner' },
+        seller_account_id: 'must-not-be-returned',
+      }],
+      error: null,
+    })
+
+    const { result } = renderHook(() => usePublicShop('corner-shop'), {
+      wrapper: makeWrapper({ ...signedIn, user: null, status: 'signed-out' }),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(rpcMock).toHaveBeenCalledWith('get_published_shop_by_slug', {
+      p_slug: 'corner-shop',
+    })
+    expect(result.current.data).toEqual({
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: 'A neighborhood shop',
+      socialLinks: { instagram: 'https://instagram.com/corner' },
+    })
+  })
+
+  it('returns null for an unknown or unpublished slug', async () => {
+    rpcMock.mockResolvedValue({ data: [], error: null })
+    const { result } = renderHook(() => usePublicShop('missing-shop'), {
+      wrapper: makeWrapper({ ...signedIn, user: null, status: 'signed-out' }),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toBeNull()
+  })
+
+  it('surfaces public RPC database errors', async () => {
+    rpcMock.mockResolvedValue({
+      data: null,
+      error: { code: 'XX000', message: 'Database unavailable' },
+    })
+    const { result } = renderHook(() => usePublicShop('corner-shop'), {
+      wrapper: makeWrapper({ ...signedIn, user: null, status: 'signed-out' }),
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toEqual({
+      code: 'XX000',
+      message: 'Database unavailable',
+    })
+  })
 })
 
 describe('useCreateShop', () => {

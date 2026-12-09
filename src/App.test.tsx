@@ -30,6 +30,11 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
 }))
 vi.mock('./features/shops/useShops', () => ({
   useCreateShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePublicShop: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+  }),
   useShopBySlug: () => ({
     data: null,
     error: null,
@@ -52,6 +57,26 @@ const signedIn: AuthContextValue = {
 }
 
 describe('App', () => {
+  it('renders a public shop route for signed-out and signed-in visitors', () => {
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/shop/corner-shop']}>
+        <AuthContext.Provider value={{ ...signedIn, user: null, status: 'signed-out' }}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Shop not found')).toBeInTheDocument()
+
+    rerender(
+      <MemoryRouter initialEntries={['/shop/corner-shop']}>
+        <AuthContext.Provider value={signedIn}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Shop not found')).toBeInTheDocument()
+  })
+
   it('renders the seller workspace overview when signed in', () => {
     render(
       <MemoryRouter initialEntries={['/workspace']}>

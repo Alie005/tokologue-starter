@@ -1,0 +1,152 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PublicShopPage } from './PublicShopPage'
+
+const { shopState, usePublicShop } = vi.hoisted(() => ({
+  shopState: {
+    data: null as null | {
+      name: string
+      slug: string
+      description: string | null
+      socialLinks: Record<string, string>
+    },
+    isLoading: false,
+    isError: false,
+  },
+  usePublicShop: vi.fn(),
+}))
+
+vi.mock('./useShops', () => ({
+  usePublicShop: (slug: string) => usePublicShop(slug),
+}))
+
+beforeEach(() => {
+  shopState.data = null
+  shopState.isLoading = false
+  shopState.isError = false
+  usePublicShop.mockReset()
+  usePublicShop.mockImplementation(() => shopState)
+})
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/shop/corner-shop']}>
+      <Routes>
+        <Route path="/shop/:slug" element={<PublicShopPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('PublicShopPage', () => {
+  it('renders a published shop for direct route navigation', () => {
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: 'A neighborhood shop',
+      socialLinks: { instagram: 'https://instagram.com/corner' },
+    }
+    renderPage()
+
+    expect(usePublicShop).toHaveBeenCalledWith('corner-shop')
+    expect(screen.getByRole('heading', { name: 'Corner Shop' })).toBeInTheDocument()
+    expect(screen.getByText('A neighborhood shop')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Instagram' })).toHaveAttribute(
+      'href',
+      'https://instagram.com/corner',
+    )
+  })
+
+  it('shows a safe not-found state for unpublished or unknown shops', () => {
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Shop not found' })).toBeInTheDocument()
+  })
+
+  it('copies the complete public URL', async () => {
+    const user = userEvent.setup()
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: null,
+      socialLinks: {},
+    }
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Copy URL' }))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/shop/corner-shop'))
+    expect(await screen.findByRole('status')).toHaveTextContent('Shop URL copied.')
+  })
+
+  it('shows a manual-copy fallback when clipboard access fails', async () => {
+    const user = userEvent.setup()
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: null,
+      socialLinks: {},
+    }
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    })
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Copy URL' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Select the URL above to copy it manually.',
+    )
+  })
+
+  it('uses the native share action when available', async () => {
+    const user = userEvent.setup()
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: null,
+      socialLinks: {},
+    }
+    const share = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: share,
+    })
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    expect(share).toHaveBeenCalledWith({
+      title: 'Corner Shop',
+      url: expect.stringContaining('/shop/corner-shop'),
+    })
+  })
+
+  it('shows loading and database error states', () => {
+    const { rerender } = renderPage()
+    shopState.isLoading = true
+    rerender(
+      <MemoryRouter initialEntries={['/shop/corner-shop']}>
+        <Routes>
+          <Route path="/shop/:slug" element={<PublicShopPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Loading shop')
+
+    shopState.isLoading = false
+    shopState.isError = true
+    rerender(
+      <MemoryRouter initialEntries={['/shop/corner-shop']}>
+        <Routes>
+          <Route path="/shop/:slug" element={<PublicShopPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('heading', { name: 'Shop unavailable' })).toBeInTheDocument()
+  })
+})

@@ -16,6 +16,20 @@ export interface ShopRecord {
   description: string | null
 }
 
+export interface PublicShopRecord {
+  name: string
+  slug: string
+  description: string | null
+  socialLinks: Record<string, string>
+}
+
+interface RawPublicShop {
+  name: string
+  slug: string
+  description: string | null
+  social_links: Record<string, string> | null
+}
+
 interface RawShop {
   id: string
   seller_account_id: string
@@ -34,6 +48,41 @@ function mapShop(raw: RawShop): ShopRecord {
     status: raw.status,
     description: raw.description,
   }
+}
+
+function mapPublicShop(raw: RawPublicShop): PublicShopRecord {
+  return {
+    name: raw.name,
+    slug: raw.slug,
+    description: raw.description,
+    socialLinks: raw.social_links ?? {},
+  }
+}
+
+export function usePublicShop(slug: string) {
+  return useQuery({
+    queryKey: ['public-shop', slug],
+    enabled: Boolean(slug) && Boolean(supabase),
+    queryFn: async (): Promise<PublicShopRecord | null> => {
+      if (!slug) {
+        return null
+      }
+      if (!supabase) {
+        throw new Error('Supabase is not configured.')
+      }
+
+      const { data, error } = await supabase.rpc('get_published_shop_by_slug', {
+        p_slug: slug,
+      })
+
+      if (error) {
+        throw error
+      }
+
+      const rows = (data as RawPublicShop[] | null) ?? []
+      return rows.length > 0 ? mapPublicShop(rows[0]) : null
+    },
+  })
 }
 
 export function useShop(shopId: string) {

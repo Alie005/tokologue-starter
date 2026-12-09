@@ -26,6 +26,7 @@ import { ShopCreationForm } from './features/shops/ShopCreationForm'
 import { ShopLookupForm } from './features/shops/ShopLookupForm'
 import { SellerIdCard } from './features/shops/SellerIdCard'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
+import { PublicShopPage } from './features/shops/PublicShopPage'
 import { useSellerAccounts } from './features/shops/useSellerAccounts'
 
 const navigation = [
@@ -232,6 +233,7 @@ export default function App() {
 
   return (
     <Routes>
+      <Route path="/shop/:slug" element={<PublicShopPage />} />
       <Route element={<AuthRoute />}>
         <Route path="/auth" element={<AuthScreen />} />
       </Route>

@@ -24,6 +24,7 @@ import { ConfigurationNotice, LoadingScreen } from './features/auth/AuthStatus'
 import { SignOutButton } from './features/auth/SignOutButton'
 import { ShopCreationForm } from './features/shops/ShopCreationForm'
 import { ShopLookupForm } from './features/shops/ShopLookupForm'
+import { SellerIdCard } from './features/shops/SellerIdCard'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
 import { useSellerAccounts } from './features/shops/useSellerAccounts'
 
@@ -37,7 +38,7 @@ const navigation = [
 ]
 
 function SellerWorkspace() {
-  const { data: sellerAccounts = [] } = useSellerAccounts()
+  const { data: sellerAccounts = [], isLoading: isSellerAccountsLoading } = useSellerAccounts()
   const [isCreatingShop, setIsCreatingShop] = useState(false)
   const [isFindingShop, setIsFindingShop] = useState(false)
 
@@ -100,6 +101,8 @@ function SellerWorkspace() {
         </header>
 
         <main className="mx-auto max-w-7xl px-5 py-8 md:px-9 md:py-10">
+          <SellerIdCard sellerAccounts={sellerAccounts} isLoading={isSellerAccountsLoading} />
+
           <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-brand">Your workspace</p>

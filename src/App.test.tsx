@@ -18,6 +18,7 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
     data: [
       {
         id: 'acc-1',
+        sellerId: 'SEL-AB12CD34EF56A789',
         name: 'Starter account',
         ownerProfileId: 'user-1',
         role: 'owner',
@@ -62,6 +63,7 @@ describe('App', () => {
 
     expect(screen.getByText('Good things start here.')).toBeInTheDocument()
     expect(screen.getByText('Workspace overview')).toBeInTheDocument()
+    expect(screen.getByText('SEL-AB12CD34EF56A789')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /tokologue/i })).toHaveAttribute(
       'href',
       import.meta.env.BASE_URL,
@@ -82,7 +84,7 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { name: 'Create a shop' })).toBeInTheDocument()
     expect(screen.getByLabelText('Shop name')).toBeInTheDocument()
-    expect(screen.getByText('Seller account:')).toBeInTheDocument()
+    expect(screen.getAllByText('Seller account:')).toHaveLength(2)
   })
 
   it('opens the existing-shop lookup from the workspace action', async () => {

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search, Store } from 'lucide-react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
+import { getShopErrorMessage } from './shopErrors'
 import type { SellerAccount } from './useSellerAccounts'
 import { ShopEditForm } from './ShopEditForm'
-import { useShops, type ShopRecord, type ShopStatus } from './useShops'
+import { usePublishShop, useShops, type ShopRecord, type ShopStatus } from './useShops'
 
 interface ShopListProps {
   sellerAccounts: SellerAccount[]
@@ -37,7 +38,12 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
   const [search, setSearch] = useState('')
   const [activeShopId, setActiveShopId] = useState<string | null>(null)
   const [isEditingActiveShop, setIsEditingActiveShop] = useState(false)
+  const [isConfirmingPublication, setIsConfirmingPublication] = useState(false)
+  const [isPublishing, setIsPublishing] = useState(false)
+  const [publicationError, setPublicationError] = useState<string | null>(null)
+  const [publicationMessage, setPublicationMessage] = useState<string | null>(null)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const publishShop = usePublishShop()
   const activeAccountId = sellerAccounts.some((account) => account.id === selectedAccountId)
     ? selectedAccountId
     : sellerAccounts[0]?.id ?? ''
@@ -52,6 +58,9 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
       setSelectedAccountId(activeAccountId)
       setActiveShopId(null)
       setIsEditingActiveShop(false)
+      setIsConfirmingPublication(false)
+      setPublicationError(null)
+      setPublicationMessage(null)
       setSavedMessage(null)
     }
   }, [activeAccountId, selectedAccountId])
@@ -64,6 +73,9 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
     ) {
       setActiveShopId(null)
       setIsEditingActiveShop(false)
+      setIsConfirmingPublication(false)
+      setPublicationError(null)
+      setPublicationMessage(null)
       setSavedMessage(null)
     }
   }, [activeShopId, shopsQuery.data, shopsQuery.isSuccess])
@@ -76,7 +88,33 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
   const selectShop = (shopId: string) => {
     setActiveShopId(shopId)
     setIsEditingActiveShop(false)
+    setIsConfirmingPublication(false)
+    setPublicationError(null)
+    setPublicationMessage(null)
     setSavedMessage(null)
+  }
+
+  const handlePublish = async () => {
+    if (
+      !activeShop ||
+      activeShop.status !== 'draft' ||
+      isPublishing ||
+      publishShop.isPending
+    ) {
+      return
+    }
+
+    setIsPublishing(true)
+    setPublicationError(null)
+    try {
+      const publishedShop = await publishShop.mutateAsync({ shopId: activeShop.id })
+      setIsConfirmingPublication(false)
+      setPublicationMessage(`${publishedShop.name} is now published and publicly accessible.`)
+    } catch (error) {
+      setPublicationError(getShopErrorMessage(error, 'publish'))
+    } finally {
+      setIsPublishing(false)
+    }
   }
 
   return (
@@ -105,10 +143,14 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
               id="shop-list-account"
               className={inputClasses}
               value={activeAccountId}
+              disabled={isPublishing || publishShop.isPending}
               onChange={(event) => {
                 setSelectedAccountId(event.target.value)
                 setActiveShopId(null)
                 setIsEditingActiveShop(false)
+                setIsConfirmingPublication(false)
+                setPublicationError(null)
+                setPublicationMessage(null)
                 setSavedMessage(null)
               }}
             >
@@ -142,16 +184,34 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                 </p>
               </div>
               {!isEditingActiveShop ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSavedMessage(null)
-                    setIsEditingActiveShop(true)
-                  }}
-                  className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-canvas"
-                >
-                  Edit active shop
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedMessage(null)
+                      setIsConfirmingPublication(false)
+                      setPublicationError(null)
+                      setIsEditingActiveShop(true)
+                    }}
+                    className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-canvas"
+                  >
+                    Edit active shop
+                  </button>
+                  {activeShop.status === 'draft' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPublicationError(null)
+                        setPublicationMessage(null)
+                        setIsConfirmingPublication(true)
+                      }}
+                      disabled={isPublishing || publishShop.isPending}
+                      className="rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Publish shop
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           ) : activeShopId && shopsQuery.isLoading ? (
@@ -169,6 +229,40 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                   setIsEditingActiveShop(false)
                 }}
               />
+            </div>
+          ) : null}
+          {activeShop && isConfirmingPublication && activeShop.status === 'draft' ? (
+            <div className="mt-4 border-t border-brand/15 pt-4" role="group" aria-label="Confirm shop publication">
+              <p className="text-sm text-muted">
+                Publishing makes this shop publicly accessible. The 30-day trial starts only
+                when the first shop under this seller account is published.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handlePublish()}
+                  disabled={isPublishing || publishShop.isPending}
+                  className="rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isPublishing || publishShop.isPending ? 'Publishing…' : 'Confirm publish'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsConfirmingPublication(false)
+                    setPublicationError(null)
+                  }}
+                  disabled={isPublishing || publishShop.isPending}
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+              {publicationError ? (
+                <p role="alert" className={`${errorClasses} mt-3`}>
+                  {publicationError}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -254,7 +348,7 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                     <button
                       type="button"
                       aria-pressed={activeShopId === shop.id}
-                      disabled={activeShopId === shop.id}
+                      disabled={activeShopId === shop.id || isPublishing || publishShop.isPending}
                       onClick={() => selectShop(shop.id)}
                       className="shrink-0 rounded-xl border border-line px-3 py-2 text-sm font-semibold text-ink transition hover:bg-canvas disabled:cursor-default disabled:bg-brand-soft disabled:text-brand-dark"
                     >
@@ -268,6 +362,11 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
           {savedMessage ? (
             <p role="status" className="mt-3 text-sm font-medium text-green-700">
               {savedMessage}
+            </p>
+          ) : null}
+          {publicationMessage ? (
+            <p role="status" className="mt-3 text-sm font-medium text-green-700">
+              {publicationMessage}
             </p>
           ) : null}
         </>

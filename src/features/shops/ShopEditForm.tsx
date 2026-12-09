@@ -59,6 +59,12 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
             Edit shop
           </h3>
           <p className="mt-1 text-sm text-muted">Update this shop&apos;s name and description.</p>
+          {shopQuery.data?.status === 'draft' ? (
+            <p role="note" className="mt-2 text-sm text-amber-800">
+              Draft — only authorized sellers can access this shop. It will not appear publicly
+              until it is published.
+            </p>
+          ) : null}
         </div>
         <button
           type="button"

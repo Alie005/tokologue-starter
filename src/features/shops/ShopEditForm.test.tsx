@@ -49,6 +49,10 @@ describe('ShopEditForm', () => {
       expect(screen.getByLabelText('Shop name')).toHaveValue('Corner Shop')
       expect(screen.getByLabelText(/Description/)).toHaveValue('A neighborhood shop')
     })
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Draft — only authorized sellers can access this shop.',
+    )
+    expect(screen.getByRole('note')).toHaveTextContent('It will not appear publicly until it is published.')
   })
 
   it('saves a name edit and passes the database-returned record to the caller', async () => {

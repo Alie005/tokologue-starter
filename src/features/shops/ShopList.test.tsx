@@ -5,7 +5,7 @@ import type { ShopRecord } from './useShops'
 import type { SellerAccount } from './useSellerAccounts'
 import { ShopList } from './ShopList'
 
-const { shopsState, useShopsMock } = vi.hoisted(() => ({
+const { shopsState, publishState, useShopsMock } = vi.hoisted(() => ({
   shopsState: {
     accountOne: [] as ShopRecord[],
     accountTwo: [] as ShopRecord[],
@@ -16,11 +16,16 @@ const { shopsState, useShopsMock } = vi.hoisted(() => ({
     refetch: vi.fn(),
     savedShop: null as ShopRecord | null,
   },
+  publishState: {
+    mutateAsync: vi.fn(),
+    isPending: false,
+  },
   useShopsMock: vi.fn(),
 }))
 
 vi.mock('./useShops', () => ({
   useShops: (sellerAccountId: string) => useShopsMock(sellerAccountId),
+  usePublishShop: () => publishState,
 }))
 
 vi.mock('./ShopEditForm', () => ({
@@ -99,6 +104,8 @@ beforeEach(() => {
   shopsState.isFetching = false
   shopsState.refetch.mockReset()
   shopsState.savedShop = { ...cornerShop, name: 'Corner Market' }
+  publishState.mutateAsync.mockReset()
+  publishState.isPending = false
   useShopsMock.mockReset()
   useShopsMock.mockImplementation((sellerAccountId: string) => ({
     data: sellerAccountId === 'account-1' ? shopsState.accountOne : shopsState.accountTwo,
@@ -160,6 +167,81 @@ describe('ShopList', () => {
     expect(screen.getByText('Edit workflow for shop-1')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save shop test' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Corner Market was saved.')
+  })
+
+  it('keeps Draft shops visible, selectable, and editable without treating them as published', async () => {
+    const user = userEvent.setup()
+    render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
+
+    expect(screen.getByText('Market')).toBeInTheDocument()
+    expect(screen.getByText('Draft')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[1])
+    expect(screen.getByRole('button', { name: 'Active shop' })).toBeDisabled()
+    expect(screen.getByText('Active shop', { selector: 'p' }).parentElement).toHaveTextContent(
+      'Draft',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Edit active shop' }))
+    expect(screen.getByText('Edit workflow for shop-2')).toBeInTheDocument()
+  })
+
+  it('requires confirmation and reports successful publication of the active Draft shop', async () => {
+    const user = userEvent.setup()
+    publishState.mutateAsync.mockResolvedValueOnce({ ...marketShop, status: 'published' })
+    render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
+
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[1])
+    await user.click(screen.getByRole('button', { name: 'Publish shop' }))
+
+    expect(screen.getByRole('group', { name: 'Confirm shop publication' })).toHaveTextContent(
+      'Publishing makes this shop publicly accessible.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Confirm publish' }))
+
+    expect(publishState.mutateAsync).toHaveBeenCalledWith({ shopId: 'shop-2' })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Market is now published and publicly accessible.',
+    )
+  })
+
+  it('prevents duplicate publication submissions while one is in progress', async () => {
+    const user = userEvent.setup()
+    let resolvePublication!: (shop: ShopRecord) => void
+    publishState.mutateAsync.mockImplementation(
+      () => new Promise<ShopRecord>((resolve) => { resolvePublication = resolve }),
+    )
+    render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
+
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[1])
+    await user.click(screen.getByRole('button', { name: 'Publish shop' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm publish' }))
+
+    expect(screen.getByRole('button', { name: 'Publishing…' })).toBeDisabled()
+    expect(publishState.mutateAsync).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Publishing…' }))
+    expect(publishState.mutateAsync).toHaveBeenCalledTimes(1)
+
+    resolvePublication({ ...marketShop, status: 'published' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Market is now published')
+  })
+
+  it('shows publication failures and does not report success', async () => {
+    const user = userEvent.setup()
+    publishState.mutateAsync.mockRejectedValueOnce({
+      code: '42501',
+      message: 'row-level security policy violation',
+    })
+    render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
+
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[1])
+    await user.click(screen.getByRole('button', { name: 'Publish shop' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm publish' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You do not have permission to publish this shop.',
+    )
+    expect(screen.queryByText(/is now published/)).not.toBeInTheDocument()
   })
 
   it('switches the active shop within the same seller account', async () => {

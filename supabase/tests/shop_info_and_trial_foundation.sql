@@ -979,6 +979,60 @@ begin
 end;
 $t20$;
 
+-- ---------------------------------------------------------------------------
+-- Test 21: creating and editing a draft does not publish it or start a trial.
+-- ---------------------------------------------------------------------------
+do $t21$
+declare
+  v_account uuid;
+  v_shop_id uuid;
+  v_status text;
+  v_published_at timestamptz;
+  v_trial_started timestamptz;
+begin
+  select id into v_account
+  from public.seller_accounts
+  where owner_profile_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+
+  update public.seller_accounts
+  set trial_started_at = null
+  where id = v_account;
+
+  insert into public.shops (seller_account_id, name)
+  values (v_account, 'Draft Lifecycle Regression Shop')
+  returning id, status, published_at
+  into v_shop_id, v_status, v_published_at;
+
+  if v_status <> 'draft' or v_published_at is not null then
+    raise exception 'FAIL: a newly created shop must remain an unpublished draft';
+  end if;
+
+  select trial_started_at into v_trial_started
+  from public.seller_accounts
+  where id = v_account;
+
+  if v_trial_started is not null then
+    raise exception 'FAIL: creating a draft shop must not start the seller trial';
+  end if;
+
+  update public.shops
+  set name = 'Edited Draft Lifecycle Regression Shop',
+      description = 'Draft details remain private'
+  where id = v_shop_id
+  returning status, published_at into v_status, v_published_at;
+
+  select trial_started_at into v_trial_started
+  from public.seller_accounts
+  where id = v_account;
+
+  if v_status <> 'draft' or v_published_at is not null or v_trial_started is not null then
+    raise exception 'FAIL: editing a draft must not publish it or start the seller trial';
+  end if;
+
+  raise notice 'PASS: draft creation and editing do not publish or start the seller trial';
+end;
+$t21$;
+
 rollback;
 
 -- Phase 3 shop info and trial foundation tests completed (transaction rolled back).

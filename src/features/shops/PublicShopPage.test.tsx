@@ -30,9 +30,9 @@ beforeEach(() => {
   usePublicShop.mockImplementation(() => shopState)
 })
 
-function renderPage() {
+function renderPage(path = '/shop/corner-shop') {
   return render(
-    <MemoryRouter initialEntries={['/shop/corner-shop']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/shop/:slug" element={<PublicShopPage />} />
       </Routes>
@@ -62,6 +62,14 @@ describe('PublicShopPage', () => {
   it('shows a safe not-found state for unpublished or unknown shops', () => {
     renderPage()
     expect(screen.getByRole('heading', { name: 'Shop not found' })).toBeInTheDocument()
+  })
+
+  it('does not render a Draft shop on its public route', () => {
+    renderPage('/shop/draft-shop')
+
+    expect(usePublicShop).toHaveBeenCalledWith('draft-shop')
+    expect(screen.getByRole('heading', { name: 'Shop not found' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Corner Shop' })).not.toBeInTheDocument()
   })
 
   it('copies the complete public URL', async () => {

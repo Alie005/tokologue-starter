@@ -17,7 +17,10 @@ function getErrorDetails(error: unknown): ErrorDetails {
   }
 }
 
-export function getShopErrorMessage(error: unknown, action: 'create' | 'edit' | 'find'): string {
+export function getShopErrorMessage(
+  error: unknown,
+  action: 'create' | 'edit' | 'find' | 'publish',
+): string {
   const details = getErrorDetails(error)
 
   if (details.status === 401 || details.code === 'PGRST301') {
@@ -27,6 +30,9 @@ export function getShopErrorMessage(error: unknown, action: 'create' | 'edit' | 
     if (action === 'find') {
       return "Shop not found or you don't have access."
     }
+    if (action === 'publish') {
+      return 'You do not have permission to publish this shop.'
+    }
     return action === 'edit'
       ? 'You do not have permission to edit this shop.'
       : 'You do not have permission to create a shop under this seller account.'
@@ -34,6 +40,9 @@ export function getShopErrorMessage(error: unknown, action: 'create' | 'edit' | 
   if (details.code === 'PGRST116') {
     if (action === 'find') {
       return "Shop not found or you don't have access."
+    }
+    if (action === 'publish') {
+      return 'This shop was not found or is no longer available to publish.'
     }
     return 'This shop was not found or you do not have permission to edit it.'
   }

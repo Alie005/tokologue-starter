@@ -243,6 +243,10 @@ export interface UpdateShopInput {
   description: string | null
 }
 
+export interface PublishShopInput {
+  shopId: string
+}
+
 export function useUpdateShop() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
@@ -288,6 +292,75 @@ export function useUpdateShop() {
           queryKey: ['shop-by-slug', userId, shop.sellerAccountId, shop.slug],
         }),
         queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
+      ])
+    },
+  })
+}
+
+export function usePublishShop() {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ shopId }: PublishShopInput): Promise<ShopRecord> => {
+      if (!userId) {
+        throw new Error('You must be signed in to publish a shop.')
+      }
+      if (!supabase) {
+        throw new Error('Supabase is not configured.')
+      }
+
+      const { data, error } = await supabase
+        .from('shops')
+        .update({ status: 'published' })
+        .eq('id', shopId)
+        .eq('status', 'draft')
+        .select('id, seller_account_id, name, slug, status, description')
+        .maybeSingle()
+
+      if (error) {
+        throw error
+      }
+      if (data) {
+        return mapShop(data as RawShop)
+      }
+
+      const { data: currentData, error: currentError } = await supabase
+        .from('shops')
+        .select('id, seller_account_id, name, slug, status, description')
+        .eq('id', shopId)
+        .maybeSingle()
+
+      if (currentError) {
+        throw currentError
+      }
+      if (!currentData) {
+        throw new Error('This shop was not found or you do not have permission to publish it.')
+      }
+
+      const currentShop = mapShop(currentData as RawShop)
+      if (currentShop.status === 'published') {
+        return currentShop
+      }
+
+      throw new Error('This shop is no longer a draft. Refresh the shop list before trying again.')
+    },
+    onSuccess: async (shop) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop', userId, shop.id] }),
+        queryClient.invalidateQueries({
+          queryKey: ['shop-by-slug', userId, shop.sellerAccountId, shop.slug],
+        }),
+        queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
+        queryClient.invalidateQueries({ queryKey: ['public-shop', shop.slug] }),
+      ])
+    },
+    onError: async (_error, { shopId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop', userId, shopId] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-by-slug', userId] }),
+        queryClient.invalidateQueries({ queryKey: ['shops'] }),
       ])
     },
   })

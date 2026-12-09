@@ -31,6 +31,7 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
 }))
 vi.mock('./features/shops/useShops', () => ({
   useCreateShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePublishShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useShops: () => ({
     data: [
       {

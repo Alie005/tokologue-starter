@@ -302,7 +302,7 @@ describe('useShopBySlug', () => {
 
 describe('useShops', () => {
   it('loads shops scoped to the selected seller account and excludes deleted entries', async () => {
-    const shop = {
+    const publishedShop = {
       id: 'shop-1',
       seller_account_id: 'account-2',
       name: 'Corner Shop',
@@ -310,7 +310,15 @@ describe('useShops', () => {
       status: 'published',
       description: 'A neighborhood shop',
     }
-    const order = vi.fn(() => Promise.resolve({ data: [shop], error: null }))
+    const draftShop = {
+      id: 'shop-2',
+      seller_account_id: 'account-2',
+      name: 'Market',
+      slug: 'market',
+      status: 'draft',
+      description: null,
+    }
+    const order = vi.fn(() => Promise.resolve({ data: [publishedShop, draftShop], error: null }))
     const neq = vi.fn(() => ({ order }))
     const eq = vi.fn(() => ({ neq }))
     const select = vi.fn(() => ({ eq }))
@@ -328,14 +336,24 @@ describe('useShops', () => {
     expect(eq).toHaveBeenCalledWith('seller_account_id', 'account-2')
     expect(neq).toHaveBeenCalledWith('status', 'deleted')
     expect(order).toHaveBeenCalledWith('name', { ascending: true })
-    expect(result.current.data).toEqual([{
-      id: 'shop-1',
-      sellerAccountId: 'account-2',
-      name: 'Corner Shop',
-      slug: 'corner-shop',
-      status: 'published',
-      description: 'A neighborhood shop',
-    }])
+    expect(result.current.data).toEqual([
+      {
+        id: 'shop-1',
+        sellerAccountId: 'account-2',
+        name: 'Corner Shop',
+        slug: 'corner-shop',
+        status: 'published',
+        description: 'A neighborhood shop',
+      },
+      {
+        id: 'shop-2',
+        sellerAccountId: 'account-2',
+        name: 'Market',
+        slug: 'market',
+        status: 'draft',
+        description: null,
+      },
+    ])
   })
 
   it('does not query shops for a signed-out user', () => {

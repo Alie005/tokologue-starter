@@ -2,15 +2,26 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SellerAccount } from './useSellerAccounts'
-import type { CreatedShop } from './useShops'
+import type { ShopRecord } from './useShops'
 import { ShopCreationForm } from './ShopCreationForm'
 
-const { mutateAsync, state } = vi.hoisted(() => ({
+const { mutateAsync, updateMutateAsync, state, shopQuery } = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
+  updateMutateAsync: vi.fn(),
   state: { isPending: false },
+  shopQuery: {
+    data: null as ShopRecord | null,
+    error: null as Error | null,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  },
 }))
 vi.mock('./useShops', () => ({
   useCreateShop: () => ({ mutateAsync, isPending: state.isPending }),
+  useShop: () => shopQuery,
+  useUpdateShop: () => ({ mutateAsync: updateMutateAsync, isPending: state.isPending }),
 }))
 
 const sellerAccounts: SellerAccount[] = [
@@ -30,17 +41,25 @@ const sellerAccounts: SellerAccount[] = [
   },
 ]
 
-const createdShop: CreatedShop = {
+const createdShop: ShopRecord = {
   id: 'shop-1',
   sellerAccountId: 'account-2',
   name: 'Corner Shop',
   slug: 'corner-shop',
   status: 'draft',
+  description: null,
 }
 
 beforeEach(() => {
   mutateAsync.mockReset()
+  updateMutateAsync.mockReset()
   state.isPending = false
+  shopQuery.data = createdShop
+  shopQuery.error = null
+  shopQuery.isLoading = false
+  shopQuery.isError = false
+  shopQuery.isFetching = false
+  shopQuery.refetch.mockReset()
 })
 
 describe('ShopCreationForm', () => {
@@ -70,6 +89,10 @@ describe('ShopCreationForm', () => {
     })
     expect(await screen.findByRole('status')).toHaveTextContent('Corner Shop is a draft')
     expect(screen.getByRole('status')).toHaveTextContent('corner-shop')
+
+    await user.click(screen.getByRole('button', { name: 'Edit shop' }))
+    expect(screen.getByRole('heading', { name: 'Edit shop' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Shop name')).toHaveValue('Corner Shop')
   })
 
   it('shows a permission error without disguising it as a successful creation', async () => {

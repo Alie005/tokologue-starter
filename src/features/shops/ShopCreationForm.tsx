@@ -1,49 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { errorClasses, inputClasses, labelClasses, primaryButtonClasses } from '../auth/styles'
+import { getShopErrorMessage } from './shopErrors'
+import { ShopEditForm } from './ShopEditForm'
 import type { SellerAccount } from './useSellerAccounts'
-import { useCreateShop, type CreatedShop } from './useShops'
+import { useCreateShop, type ShopRecord } from './useShops'
 
 interface ShopCreationFormProps {
   sellerAccounts: SellerAccount[]
   onClose: () => void
-}
-
-interface ErrorDetails {
-  code?: string
-  message?: string
-  status?: number
-}
-
-function getErrorDetails(error: unknown): ErrorDetails {
-  if (typeof error !== 'object' || error === null) {
-    return {}
-  }
-
-  const candidate = error as Record<string, unknown>
-  return {
-    code: typeof candidate.code === 'string' ? candidate.code : undefined,
-    message: typeof candidate.message === 'string' ? candidate.message : undefined,
-    status: typeof candidate.status === 'number' ? candidate.status : undefined,
-  }
-}
-
-function getCreationErrorMessage(error: unknown): string {
-  const details = getErrorDetails(error)
-
-  if (details.status === 401 || details.code === 'PGRST301') {
-    return 'Your session has expired. Sign in again, then retry.'
-  }
-  if (details.status === 403 || details.code === '42501') {
-    return 'You do not have permission to create a shop under this seller account.'
-  }
-  if (details.code === '23502' || details.code === '23514') {
-    return 'Enter a valid shop name.'
-  }
-  if (details.code === '23505') {
-    return 'A unique public URL could not be assigned. Please try again.'
-  }
-
-  return details.message ?? 'Could not create the shop. Please try again.'
 }
 
 export function ShopCreationForm({ sellerAccounts, onClose }: ShopCreationFormProps) {
@@ -53,7 +17,9 @@ export function ShopCreationForm({ sellerAccounts, onClose }: ShopCreationFormPr
     sellerAccounts.length === 1 ? sellerAccounts[0].id : '',
   )
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [createdShop, setCreatedShop] = useState<CreatedShop | null>(null)
+  const [createdShop, setCreatedShop] = useState<ShopRecord | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const [shopUpdated, setShopUpdated] = useState(false)
 
   const selectedAccount = sellerAccounts.find((account) => account.id === sellerAccountId)
 
@@ -79,7 +45,7 @@ export function ShopCreationForm({ sellerAccounts, onClose }: ShopCreationFormPr
       const shop = await createShop.mutateAsync({ sellerAccountId, name: trimmedName })
       setCreatedShop(shop)
     } catch (error) {
-      setErrorMessage(getCreationErrorMessage(error))
+      setErrorMessage(getShopErrorMessage(error, 'create'))
     }
   }
 
@@ -87,6 +53,8 @@ export function ShopCreationForm({ sellerAccounts, onClose }: ShopCreationFormPr
     setName('')
     setErrorMessage(null)
     setCreatedShop(null)
+    setIsEditing(false)
+    setShopUpdated(false)
   }
 
   return (
@@ -114,25 +82,51 @@ export function ShopCreationForm({ sellerAccounts, onClose }: ShopCreationFormPr
       </div>
 
       {createdShop ? (
-        <div>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status" aria-live="polite">
-            <p className="font-semibold text-emerald-900">Shop created successfully</p>
-            <p className="mt-1 text-sm text-emerald-800">
-              <span className="font-medium">{createdShop.name}</span> is a draft under{' '}
-              {selectedAccount?.name ?? 'your seller account'}.
-            </p>
-            <p className="mt-2 text-sm text-emerald-800">
-              Public URL slug: <code className="font-semibold">{createdShop.slug}</code>
-            </p>
+        isEditing ? (
+          <ShopEditForm
+            shopId={createdShop.id}
+            onClose={() => setIsEditing(false)}
+            onSaved={(shop) => {
+              setCreatedShop(shop)
+              setIsEditing(false)
+              setShopUpdated(true)
+            }}
+          />
+        ) : (
+          <div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status" aria-live="polite">
+              <p className="font-semibold text-emerald-900">
+                {shopUpdated ? 'Shop updated successfully' : 'Shop created successfully'}
+              </p>
+              <p className="mt-1 text-sm text-emerald-800">
+                <span className="font-medium">{createdShop.name}</span> is a draft under{' '}
+                {selectedAccount?.name ?? 'your seller account'}.
+              </p>
+              <p className="mt-2 text-sm text-emerald-800">
+                Public URL slug: <code className="font-semibold">{createdShop.slug}</code>
+              </p>
+              {createdShop.description ? (
+                <p className="mt-2 text-sm text-emerald-800">{createdShop.description}</p>
+              ) : null}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-canvas"
+              >
+                Edit shop
+              </button>
+              <button
+                type="button"
+                onClick={resetForAnotherShop}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-canvas"
+              >
+                Create another shop
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={resetForAnotherShop}
-            className="mt-4 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-canvas"
-          >
-            Create another shop
-          </button>
-        </div>
+        )
       ) : sellerAccounts.length === 0 ? (
         <p className={errorClasses} role="alert">
           No seller account is available for shop creation. Reload your workspace and try again.

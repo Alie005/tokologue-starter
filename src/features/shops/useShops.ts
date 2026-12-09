@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
 
@@ -7,12 +7,13 @@ export interface CreateShopInput {
   name: string
 }
 
-export interface CreatedShop {
+export interface ShopRecord {
   id: string
   sellerAccountId: string
   name: string
   slug: string
   status: string
+  description: string | null
 }
 
 interface RawShop {
@@ -21,6 +22,51 @@ interface RawShop {
   name: string
   slug: string
   status: string
+  description: string | null
+}
+
+function mapShop(raw: RawShop): ShopRecord {
+  return {
+    id: raw.id,
+    sellerAccountId: raw.seller_account_id,
+    name: raw.name,
+    slug: raw.slug,
+    status: raw.status,
+    description: raw.description,
+  }
+}
+
+export function useShop(shopId: string) {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+
+  return useQuery({
+    queryKey: ['shop', userId, shopId],
+    enabled: Boolean(userId) && Boolean(shopId) && Boolean(supabase),
+    queryFn: async (): Promise<ShopRecord> => {
+      if (!userId) {
+        throw new Error('You must be signed in to access this shop.')
+      }
+      if (!supabase) {
+        throw new Error('Supabase is not configured.')
+      }
+
+      const { data, error } = await supabase
+        .from('shops')
+        .select('id, seller_account_id, name, slug, status, description')
+        .eq('id', shopId)
+        .maybeSingle()
+
+      if (error) {
+        throw error
+      }
+      if (!data) {
+        throw new Error('This shop was not found or you do not have permission to access it.')
+      }
+
+      return mapShop(data as RawShop)
+    },
+  })
 }
 
 export function useCreateShop() {
@@ -28,7 +74,7 @@ export function useCreateShop() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ sellerAccountId, name }: CreateShopInput): Promise<CreatedShop> => {
+    mutationFn: async ({ sellerAccountId, name }: CreateShopInput): Promise<ShopRecord> => {
       if (!user?.id) {
         throw new Error('You must be signed in to create a shop.')
       }
@@ -51,7 +97,7 @@ export function useCreateShop() {
           name: trimmedName,
           status: 'draft',
         })
-        .select('id, seller_account_id, name, slug, status')
+        .select('id, seller_account_id, name, slug, status, description')
         .single()
 
       if (error) {
@@ -61,17 +107,63 @@ export function useCreateShop() {
         throw new Error('Shop creation did not return a shop record.')
       }
 
-      const shop = data as RawShop
-      return {
-        id: shop.id,
-        sellerAccountId: shop.seller_account_id,
-        name: shop.name,
-        slug: shop.slug,
-        status: shop.status,
-      }
+      return mapShop(data as RawShop)
     },
     onSuccess: async (shop) => {
       await queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] })
+    },
+  })
+}
+
+export interface UpdateShopInput {
+  shopId: string
+  name: string
+  description: string | null
+}
+
+export function useUpdateShop() {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ shopId, name, description }: UpdateShopInput): Promise<ShopRecord> => {
+      if (!userId) {
+        throw new Error('You must be signed in to edit a shop.')
+      }
+      if (!supabase) {
+        throw new Error('Supabase is not configured.')
+      }
+
+      const trimmedName = name.trim()
+      if (!trimmedName) {
+        throw new Error('Enter a shop name.')
+      }
+
+      const { data, error } = await supabase
+        .from('shops')
+        .update({
+          name: trimmedName,
+          description: description?.trim() ? description : null,
+        })
+        .eq('id', shopId)
+        .select('id, seller_account_id, name, slug, status, description')
+        .single()
+
+      if (error) {
+        throw error
+      }
+      if (!data) {
+        throw new Error('Shop update did not return a shop record.')
+      }
+
+      return mapShop(data as RawShop)
+    },
+    onSuccess: async (shop) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop', userId, shop.id] }),
+        queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
+      ])
     },
   })
 }

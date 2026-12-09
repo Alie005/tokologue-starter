@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Store } from 'lucide-react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { getShopErrorMessage } from './shopErrors'
+import { buildPublicShopUrl } from './publicShopUrl'
 import type { SellerAccount } from './useSellerAccounts'
 import { ShopEditForm } from './ShopEditForm'
 import { usePublishShop, useShops, type ShopRecord, type ShopStatus } from './useShops'
@@ -43,6 +44,7 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
   const [publicationError, setPublicationError] = useState<string | null>(null)
   const [publicationMessage, setPublicationMessage] = useState<string | null>(null)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const publicationLock = useRef(false)
   const publishShop = usePublishShop()
   const activeAccountId = sellerAccounts.some((account) => account.id === selectedAccountId)
     ? selectedAccountId
@@ -98,12 +100,14 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
     if (
       !activeShop ||
       activeShop.status !== 'draft' ||
+      publicationLock.current ||
       isPublishing ||
       publishShop.isPending
     ) {
       return
     }
 
+    publicationLock.current = true
     setIsPublishing(true)
     setPublicationError(null)
     try {
@@ -113,6 +117,7 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
     } catch (error) {
       setPublicationError(getShopErrorMessage(error, 'publish'))
     } finally {
+      publicationLock.current = false
       setIsPublishing(false)
     }
   }
@@ -178,7 +183,24 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                 </p>
                 <p className="mt-1 font-semibold text-ink">{activeShop.name}</p>
                 <p className="mt-1 text-xs text-muted">
-                  Public URL slug: <code className="font-medium text-ink">{activeShop.slug}</code>
+                  {activeShop.status === 'published' ? (
+                    <>
+                      Public shop page:{' '}
+                      <a
+                        href={buildPublicShopUrl(activeShop.slug)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-brand-dark underline underline-offset-2 hover:text-brand"
+                      >
+                        {buildPublicShopUrl(activeShop.slug)}
+                      </a>
+                    </>
+                  ) : (
+                    <>
+                      Shop slug (not public):{' '}
+                      <code className="font-medium text-ink">{activeShop.slug}</code>
+                    </>
+                  )}
                   <span className="mx-2">·</span>
                   {statusLabels[activeShop.status]}
                 </p>
@@ -337,7 +359,24 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-muted">
-                        Public URL slug: <code className="font-medium text-ink">{shop.slug}</code>
+                        {shop.status === 'published' ? (
+                          <>
+                            Public shop page:{' '}
+                            <a
+                              href={buildPublicShopUrl(shop.slug)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-brand-dark underline underline-offset-2 hover:text-brand"
+                            >
+                              {buildPublicShopUrl(shop.slug)}
+                            </a>
+                          </>
+                        ) : (
+                          <>
+                            Shop slug (not public):{' '}
+                            <code className="font-medium text-ink">{shop.slug}</code>
+                          </>
+                        )}
                       </p>
                       {shop.description ? (
                         <p className="mt-2 line-clamp-2 text-sm leading-5 text-muted">

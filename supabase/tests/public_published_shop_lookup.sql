@@ -94,10 +94,39 @@ do $anonymous$
 declare
   v_name text;
   v_social_links jsonb;
+  v_direct_select_denied boolean := false;
+  v_unpublished_slug text;
+  v_result_count bigint;
 begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   perform set_config('request.jwt.claim.sub', 'anonymous', true);
   set local role anon;
+
+  begin
+    perform 1 from public.shops limit 1;
+  exception
+    when insufficient_privilege then
+      v_direct_select_denied := true;
+  end;
+
+  if not v_direct_select_denied then
+    raise exception 'FAIL: anon can directly SELECT from public.shops';
+  end if;
+
+  foreach v_unpublished_slug in array array[
+    'draft-shop',
+    'unlisted-shop',
+    'temporarily-closed-shop',
+    'suspended-shop',
+    'deleted-shop',
+    'nonexistent-shop'
+  ] loop
+    select count(*) into v_result_count
+    from public.get_published_shop_by_slug(v_unpublished_slug);
+    if v_result_count <> 0 then
+      raise exception 'FAIL: anon lookup returned non-published slug "%"', v_unpublished_slug;
+    end if;
+  end loop;
 
   select name, social_links
   into v_name, v_social_links
@@ -110,7 +139,7 @@ begin
   end if;
 
   reset role;
-  raise notice 'PASS: anon can execute the public lookup';
+  raise notice 'PASS: anon cannot SELECT public.shops directly but can execute the public lookup';
 end;
 $anonymous$;
 

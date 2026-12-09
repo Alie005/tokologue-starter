@@ -131,11 +131,15 @@ describe('ShopList', () => {
     render(<ShopList sellerAccounts={sellerAccounts} />)
 
     expect(screen.getByText('Corner Shop')).toBeInTheDocument()
-    expect(screen.getByText('corner-shop')).toBeInTheDocument()
     expect(screen.getByText('Published')).toBeInTheDocument()
     expect(screen.getByText('A neighborhood shop')).toBeInTheDocument()
     expect(screen.getByText('Market')).toBeInTheDocument()
     expect(screen.getByText('Draft')).toBeInTheDocument()
+    const publicLink = screen.getByRole('link', { name: /shop\/corner-shop/ })
+    expect(publicLink).toHaveAttribute('href', expect.stringContaining('/shop/corner-shop'))
+    expect(publicLink).toHaveAttribute('target', '_blank')
+    expect(publicLink).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.queryByRole('link', { name: /shop\/market/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Old Shop')).not.toBeInTheDocument()
   })
 
@@ -249,7 +253,7 @@ describe('ShopList', () => {
     render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
 
     await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[0])
-    expect(screen.getAllByText('corner-shop')).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: /shop\/corner-shop/ })).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Active shop' })).toBeDisabled()
 
     await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[0])

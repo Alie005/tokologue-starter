@@ -444,15 +444,20 @@ begin
     raise exception 'FAIL: trial should be inactive when not started';
   end if;
 
-  -- Start trial (manually set for test)
+  -- Set trial as the administrative test runner; authenticated sellers cannot
+  -- modify this system-managed account field directly.
+  reset role;
   update public.seller_accounts set trial_started_at = now() where id = v_account;
+  set local role authenticated;
   select public.is_seller_account_trial_active(v_account) into v_active;
   if not v_active then
     raise exception 'FAIL: trial should be active within 30 days';
   end if;
 
   -- Expired trial
+  reset role;
   update public.seller_accounts set trial_started_at = now() - interval '31 days' where id = v_account;
+  set local role authenticated;
   select public.is_seller_account_trial_active(v_account) into v_active;
   if v_active then
     raise exception 'FAIL: trial should be inactive after 30 days';

@@ -46,7 +46,11 @@ describe('PublicShopPage', () => {
       name: 'Corner Shop',
       slug: 'corner-shop',
       description: 'A neighborhood shop',
-      socialLinks: { instagram: 'https://instagram.com/corner' },
+      socialLinks: {
+        instagram: 'https://instagram.com/corner',
+        website: 'javascript:alert(1)',
+        facebook: 'https://facebook.com/corner',
+      },
     }
     renderPage()
 
@@ -57,6 +61,11 @@ describe('PublicShopPage', () => {
       'href',
       'https://instagram.com/corner',
     )
+    expect(screen.getByRole('link', { name: 'Facebook' })).toHaveAttribute(
+      'href',
+      'https://facebook.com/corner',
+    )
+    expect(screen.queryByRole('link', { name: 'Website' })).not.toBeInTheDocument()
   })
 
   it('shows a safe not-found state for unpublished or unknown shops', () => {
@@ -132,6 +141,26 @@ describe('PublicShopPage', () => {
       title: 'Corner Shop',
       url: expect.stringContaining('/shop/corner-shop'),
     })
+  })
+
+  it('keeps the public URL available as a manual fallback when native sharing is unavailable', () => {
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: null,
+      socialLinks: {},
+    }
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: undefined,
+    })
+    renderPage()
+
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Public shop URL' })).toHaveValue(
+      `${window.location.origin}/shop/corner-shop`,
+    )
+    expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument()
   })
 
   it('shows loading and database error states', () => {

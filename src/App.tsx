@@ -24,6 +24,7 @@ import { ConfigurationNotice, LoadingScreen } from './features/auth/AuthStatus'
 import { SignOutButton } from './features/auth/SignOutButton'
 import { ShopCreationForm } from './features/shops/ShopCreationForm'
 import { ShopLookupForm } from './features/shops/ShopLookupForm'
+import { ShopList } from './features/shops/ShopList'
 import { SellerIdCard } from './features/shops/SellerIdCard'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
 import { PublicShopPage } from './features/shops/PublicShopPage'
@@ -151,6 +152,8 @@ function SellerWorkspace() {
               <ShopLookupForm sellerAccounts={sellerAccounts} />
             </div>
           ) : null}
+
+          <ShopList sellerAccounts={sellerAccounts} />
 
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Workspace summary">
             {[

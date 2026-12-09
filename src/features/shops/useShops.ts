@@ -7,12 +7,20 @@ export interface CreateShopInput {
   name: string
 }
 
+export type ShopStatus =
+  | 'draft'
+  | 'published'
+  | 'unlisted'
+  | 'temporarily_closed'
+  | 'suspended'
+  | 'deleted'
+
 export interface ShopRecord {
   id: string
   sellerAccountId: string
   name: string
   slug: string
-  status: string
+  status: ShopStatus
   description: string | null
 }
 
@@ -35,7 +43,7 @@ interface RawShop {
   seller_account_id: string
   name: string
   slug: string
-  status: string
+  status: ShopStatus
   description: string | null
 }
 
@@ -114,6 +122,40 @@ export function useShop(shopId: string) {
       }
 
       return mapShop(data as RawShop)
+    },
+  })
+}
+
+export function useShops(sellerAccountId: string) {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+
+  return useQuery({
+    queryKey: ['shops', sellerAccountId, userId],
+    enabled: Boolean(userId) && Boolean(sellerAccountId) && Boolean(supabase),
+    queryFn: async (): Promise<ShopRecord[]> => {
+      if (!userId) {
+        throw new Error('You must be signed in to view shops.')
+      }
+      if (!sellerAccountId) {
+        throw new Error('Select a seller account to view shops.')
+      }
+      if (!supabase) {
+        throw new Error('Supabase is not configured.')
+      }
+
+      const { data, error } = await supabase
+        .from('shops')
+        .select('id, seller_account_id, name, slug, status, description')
+        .eq('seller_account_id', sellerAccountId)
+        .neq('status', 'deleted')
+        .order('name', { ascending: true })
+
+      if (error) {
+        throw error
+      }
+
+      return ((data as RawShop[] | null) ?? []).map(mapShop)
     },
   })
 }

@@ -15,6 +15,7 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
   useSellerAccounts: () => ({
     isLoading: false,
     isError: false,
+    isSuccess: true,
     data: [
       {
         id: 'acc-1',
@@ -30,6 +31,32 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
 }))
 vi.mock('./features/shops/useShops', () => ({
   useCreateShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useShops: () => ({
+    data: [
+      {
+        id: 'shop-1',
+        sellerAccountId: 'acc-1',
+        name: 'Corner Shop',
+        slug: 'corner-shop',
+        status: 'draft',
+        description: null,
+      },
+      {
+        id: 'shop-2',
+        sellerAccountId: 'acc-1',
+        name: 'Market',
+        slug: 'market',
+        status: 'published',
+        description: null,
+      },
+    ],
+    error: null,
+    isLoading: false,
+    isError: false,
+    isSuccess: true,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
   usePublicShop: () => ({
     data: null,
     isLoading: false,
@@ -109,7 +136,7 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { name: 'Create a shop' })).toBeInTheDocument()
     expect(screen.getByLabelText('Shop name')).toBeInTheDocument()
-    expect(screen.getAllByText('Seller account:')).toHaveLength(2)
+    expect(screen.getAllByText('Seller account:')).toHaveLength(3)
   })
 
   it('opens the existing-shop lookup from the workspace action', async () => {
@@ -126,6 +153,22 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { name: 'Find existing shop' })).toBeInTheDocument()
     expect(screen.getByLabelText('Public URL slug')).toBeInTheDocument()
+  })
+
+  it('keeps the account Seller ID unchanged when switching active shops', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/workspace']}>
+        <AuthContext.Provider value={signedIn}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[0])
+
+    expect(screen.getAllByText('Corner Shop')).toHaveLength(2)
+    expect(screen.getByText('SEL-AB12CD34EF56A789')).toBeInTheDocument()
   })
 
   it('shows the configuration notice when Supabase is unconfigured', () => {

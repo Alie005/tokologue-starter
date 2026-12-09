@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -134,11 +135,13 @@ describe('AuthRoute', () => {
 describe('routing edge cases (App)', () => {
   const renderApp = (path: string, status: AuthContextValue['status']) =>
     render(
-      <MemoryRouter initialEntries={[path]}>
-        <AuthContext.Provider value={makeFake({ status })}>
-          <App />
-        </AuthContext.Provider>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[path]}>
+          <AuthContext.Provider value={makeFake({ status })}>
+            <App />
+          </AuthContext.Provider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
 
   it('redirects unknown routes to /auth when signed out', () => {

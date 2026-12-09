@@ -8,6 +8,7 @@ import {
   usePublicShop,
   useShop,
   useShopBySlug,
+  useShops,
   useUpdateShop,
   type ShopRecord,
 } from './useShops'
@@ -296,6 +297,54 @@ describe('useShopBySlug', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.error).toEqual(databaseError)
+  })
+})
+
+describe('useShops', () => {
+  it('loads shops scoped to the selected seller account and excludes deleted entries', async () => {
+    const shop = {
+      id: 'shop-1',
+      seller_account_id: 'account-2',
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      status: 'published',
+      description: 'A neighborhood shop',
+    }
+    const order = vi.fn(() => Promise.resolve({ data: [shop], error: null }))
+    const neq = vi.fn(() => ({ order }))
+    const eq = vi.fn(() => ({ neq }))
+    const select = vi.fn(() => ({ eq }))
+    fromMock.mockReturnValue({ select })
+
+    const { result } = renderHook(() => useShops('account-2'), {
+      wrapper: makeWrapper(signedIn),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(fromMock).toHaveBeenCalledWith('shops')
+    expect(select).toHaveBeenCalledWith(
+      'id, seller_account_id, name, slug, status, description',
+    )
+    expect(eq).toHaveBeenCalledWith('seller_account_id', 'account-2')
+    expect(neq).toHaveBeenCalledWith('status', 'deleted')
+    expect(order).toHaveBeenCalledWith('name', { ascending: true })
+    expect(result.current.data).toEqual([{
+      id: 'shop-1',
+      sellerAccountId: 'account-2',
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      status: 'published',
+      description: 'A neighborhood shop',
+    }])
+  })
+
+  it('does not query shops for a signed-out user', () => {
+    const { result } = renderHook(() => useShops('account-1'), {
+      wrapper: makeWrapper({ ...signedIn, user: null, status: 'signed-out' }),
+    })
+
+    expect(result.current.isFetching).toBe(false)
+    expect(fromMock).not.toHaveBeenCalled()
   })
 })
 

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
 import {
   useCreateShop,
+  useModerateShop,
+  useModerationShops,
   usePublicShop,
   useShop,
   useShopBySlug,
@@ -109,6 +111,67 @@ describe('usePublicShop', () => {
   })
 })
 
+describe('moderation hooks', () => {
+  it('loads shop records only when the caller enables the moderator query', async () => {
+    rpcMock.mockResolvedValue({
+      data: [{
+        id: 'shop-1',
+        name: 'Corner Shop',
+        slug: 'corner-shop',
+        status: 'suspended',
+        published_at: null,
+        created_at: '2026-12-01T10:00:00Z',
+        deleted_at: null,
+      }],
+      error: null,
+    })
+
+    const { result } = renderHook(() => useModerationShops(true), {
+      wrapper: makeWrapper(signedIn),
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(rpcMock).toHaveBeenCalledWith('list_moderation_shops')
+    expect(result.current.data?.[0]).toMatchObject({
+      id: 'shop-1',
+      status: 'suspended',
+      slug: 'corner-shop',
+    })
+  })
+
+  it('does not call moderator listing when it is disabled', () => {
+    const { result } = renderHook(() => useModerationShops(false), {
+      wrapper: makeWrapper(signedIn),
+    })
+    expect(result.current.isFetching).toBe(false)
+    expect(rpcMock).not.toHaveBeenCalled()
+  })
+
+  it('calls the server moderation RPC with the explicit action and reason', async () => {
+    rpcMock.mockResolvedValue({ data: null, error: null })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidateQueries = vi.spyOn(client, 'invalidateQueries')
+    const { result } = renderHook(() => useModerateShop(), {
+      wrapper: makeWrapperWithClient(signedIn, client),
+    })
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        shopId: 'shop-1',
+        action: 'suspend',
+        reason: 'Policy review',
+      })
+    })
+
+    expect(rpcMock).toHaveBeenCalledWith('moderate_shop', {
+      p_shop_id: 'shop-1',
+      p_action: 'suspend',
+      p_reason: 'Policy review',
+    })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['public-shop'] })
+  })
+})
+
 describe('useCreateShop', () => {
   it('creates a draft under the selected account and uses the database-generated slug', async () => {
     const shop = {
@@ -140,7 +203,7 @@ describe('useCreateShop', () => {
       name: 'Corner Shop',
       status: 'draft',
     })
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
     expect(createdShop).toEqual({
       id: 'shop-1',
       sellerAccountId: 'account-1',
@@ -148,6 +211,9 @@ describe('useCreateShop', () => {
       slug: 'corner-shop',
       status: 'draft',
       description: null,
+      socialLinks: {},
+      publishedAt: null,
+      deletedAt: null,
     })
   })
 
@@ -202,7 +268,7 @@ describe('useShop', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fromMock).toHaveBeenCalledWith('shops')
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
     expect(eq).toHaveBeenCalledWith('id', 'shop-1')
     expect(result.current.data).toEqual({
       id: 'shop-1',
@@ -211,6 +277,9 @@ describe('useShop', () => {
       slug: 'corner-shop',
       status: 'draft',
       description: 'A neighborhood shop',
+      socialLinks: {},
+      publishedAt: null,
+      deletedAt: null,
     })
   })
 
@@ -249,7 +318,7 @@ describe('useShopBySlug', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fromMock).toHaveBeenCalledWith('shops')
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
     expect(eq).toHaveBeenNthCalledWith(1, 'seller_account_id', 'account-2')
     expect(eq).toHaveBeenNthCalledWith(2, 'slug', 'corner-shop')
     expect(result.current.data).toMatchObject({
@@ -331,7 +400,7 @@ describe('useShops', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fromMock).toHaveBeenCalledWith('shops')
     expect(select).toHaveBeenCalledWith(
-      'id, seller_account_id, name, slug, status, description',
+      'id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at',
     )
     expect(eq).toHaveBeenCalledWith('seller_account_id', 'account-2')
     expect(neq).toHaveBeenCalledWith('status', 'deleted')
@@ -344,6 +413,9 @@ describe('useShops', () => {
         slug: 'corner-shop',
         status: 'published',
         description: 'A neighborhood shop',
+        socialLinks: {},
+        publishedAt: null,
+        deletedAt: null,
       },
       {
         id: 'shop-2',
@@ -352,6 +424,9 @@ describe('useShops', () => {
         slug: 'market',
         status: 'draft',
         description: null,
+        socialLinks: {},
+        publishedAt: null,
+        deletedAt: null,
       },
     ])
   })
@@ -399,7 +474,7 @@ describe('useUpdateShop', () => {
 
     expect(update).toHaveBeenCalledWith({ name: 'New Name', description: null })
     expect(eq).toHaveBeenCalledWith('id', 'shop-1')
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
     expect(updatedShopRecord).toMatchObject({
       id: 'shop-1',
       sellerAccountId: 'account-1',
@@ -407,6 +482,9 @@ describe('useUpdateShop', () => {
       slug: 'corner-shop',
       status: 'draft',
       description: null,
+      socialLinks: {},
+      publishedAt: null,
+      deletedAt: null,
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['shop', 'user-1', 'shop-1'] })
     expect(invalidateQueries).toHaveBeenCalledWith({

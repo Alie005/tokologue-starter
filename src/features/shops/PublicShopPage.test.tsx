@@ -50,6 +50,7 @@ describe('PublicShopPage', () => {
         instagram: 'https://instagram.com/corner',
         website: 'javascript:alert(1)',
         facebook: 'https://facebook.com/corner',
+        private_note: 'https://example.com/private',
       },
     }
     renderPage()
@@ -66,6 +67,7 @@ describe('PublicShopPage', () => {
       'https://facebook.com/corner',
     )
     expect(screen.queryByRole('link', { name: 'Website' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'private_note' })).not.toBeInTheDocument()
   })
 
   it('shows a safe not-found state for unpublished or unknown shops', () => {

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
+import { normalizeSocialLinks, type SocialLinks } from './socialLinks'
 
 export interface CreateShopInput {
   sellerAccountId: string
@@ -22,6 +23,9 @@ export interface ShopRecord {
   slug: string
   status: ShopStatus
   description: string | null
+  socialLinks?: SocialLinks
+  publishedAt?: string | null
+  deletedAt?: string | null
 }
 
 export interface PublicShopRecord {
@@ -45,6 +49,9 @@ interface RawShop {
   slug: string
   status: ShopStatus
   description: string | null
+  social_links: SocialLinks | null
+  published_at: string | null
+  deleted_at: string | null
 }
 
 function mapShop(raw: RawShop): ShopRecord {
@@ -55,6 +62,9 @@ function mapShop(raw: RawShop): ShopRecord {
     slug: raw.slug,
     status: raw.status,
     description: raw.description,
+    socialLinks: raw.social_links ?? {},
+    publishedAt: raw.published_at ?? null,
+    deletedAt: raw.deleted_at ?? null,
   }
 }
 
@@ -110,7 +120,7 @@ export function useShop(shopId: string) {
 
       const { data, error } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .eq('id', shopId)
         .maybeSingle()
 
@@ -146,7 +156,7 @@ export function useShops(sellerAccountId: string) {
 
       const { data, error } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .eq('seller_account_id', sellerAccountId)
         .neq('status', 'deleted')
         .order('name', { ascending: true })
@@ -177,7 +187,7 @@ export function useShopBySlug(sellerAccountId: string, slug: string) {
 
       const { data, error } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .eq('seller_account_id', sellerAccountId)
         .eq('slug', slug)
         .maybeSingle()
@@ -219,7 +229,7 @@ export function useCreateShop() {
           name: trimmedName,
           status: 'draft',
         })
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .single()
 
       if (error) {
@@ -241,6 +251,7 @@ export interface UpdateShopInput {
   shopId: string
   name: string
   description: string | null
+  socialLinks?: SocialLinks
 }
 
 export interface PublishShopInput {
@@ -253,7 +264,7 @@ export function useUpdateShop() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ shopId, name, description }: UpdateShopInput): Promise<ShopRecord> => {
+    mutationFn: async ({ shopId, name, description, socialLinks }: UpdateShopInput): Promise<ShopRecord> => {
       if (!userId) {
         throw new Error('You must be signed in to edit a shop.')
       }
@@ -266,14 +277,17 @@ export function useUpdateShop() {
         throw new Error('Enter a shop name.')
       }
 
+      const update = {
+        name: trimmedName,
+        description: description?.trim() ? description : null,
+        ...(socialLinks === undefined ? {} : { social_links: normalizeSocialLinks(socialLinks) }),
+      }
+
       const { data, error } = await supabase
         .from('shops')
-        .update({
-          name: trimmedName,
-          description: description?.trim() ? description : null,
-        })
+        .update(update)
         .eq('id', shopId)
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .single()
 
       if (error) {
@@ -292,6 +306,111 @@ export function useUpdateShop() {
           queryKey: ['shop-by-slug', userId, shop.sellerAccountId, shop.slug],
         }),
         queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
+      ])
+    },
+  })
+}
+
+export function useUpdateShopStatus() {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ shopId, status }: { shopId: string; status: ShopStatus }) => {
+      if (!userId) throw new Error('You must be signed in to change shop status.')
+      if (!supabase) throw new Error('Supabase is not configured.')
+      if (status === 'suspended' || status === 'deleted') {
+        throw new Error('Use the dedicated moderation or deletion workflow for this state.')
+      }
+
+      const { data, error } = await supabase
+        .from('shops')
+        .update({ status })
+        .eq('id', shopId)
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .maybeSingle()
+
+      if (error) throw error
+      if (!data) throw new Error('This shop was not found or you do not have permission to change it.')
+      return mapShop(data as RawShop)
+    },
+    onSuccess: async (shop) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shop', userId, shop.id] }),
+        queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
+        queryClient.invalidateQueries({ queryKey: ['public-shop', shop.slug] }),
+      ])
+    },
+  })
+}
+
+export function useDeleteShop() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ shopId }: { shopId: string }) => {
+      if (!supabase) throw new Error('Supabase is not configured.')
+      const { error } = await supabase.rpc('seller_delete_shop', { p_shop_id: shopId })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shops'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-shop'] }),
+      ])
+    },
+  })
+}
+
+export interface ModerationShop {
+  id: string
+  name: string
+  slug: string
+  status: ShopStatus
+  published_at: string | null
+  created_at: string
+  deleted_at: string | null
+}
+
+export function useModerationShops(enabled: boolean) {
+  return useQuery({
+    queryKey: ['moderation-shops'],
+    enabled: enabled && Boolean(supabase),
+    queryFn: async (): Promise<ModerationShop[]> => {
+      if (!supabase) throw new Error('Supabase is not configured.')
+      const { data, error } = await supabase.rpc('list_moderation_shops')
+      if (error) throw error
+      return (data as ModerationShop[] | null) ?? []
+    },
+  })
+}
+
+export function useModerateShop() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      shopId,
+      action,
+      reason,
+    }: {
+      shopId: string
+      action: 'suspend' | 'restore'
+      reason?: string
+    }) => {
+      if (!supabase) throw new Error('Supabase is not configured.')
+      const { error } = await supabase.rpc('moderate_shop', {
+        p_shop_id: shopId,
+        p_action: action,
+        p_reason: reason ?? null,
+      })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['moderation-shops'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['shops'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-shop'] }),
       ])
     },
   })
@@ -316,7 +435,7 @@ export function usePublishShop() {
         .update({ status: 'published' })
         .eq('id', shopId)
         .eq('status', 'draft')
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .maybeSingle()
 
       if (error) {
@@ -328,7 +447,7 @@ export function usePublishShop() {
 
       const { data: currentData, error: currentError } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description')
+        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
         .eq('id', shopId)
         .maybeSingle()
 
@@ -354,6 +473,9 @@ export function usePublishShop() {
         }),
         queryClient.invalidateQueries({ queryKey: ['shops', shop.sellerAccountId] }),
         queryClient.invalidateQueries({ queryKey: ['public-shop', shop.slug] }),
+        queryClient.invalidateQueries({
+          queryKey: ['seller-trial-status', userId, shop.sellerAccountId],
+        }),
       ])
     },
     onError: async (_error, { shopId }) => {

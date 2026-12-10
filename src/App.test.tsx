@@ -28,10 +28,17 @@ vi.mock('./features/shops/useSellerAccounts', () => ({
     ],
   }),
   useCreateSellerAccount: () => ({ mutate: vi.fn(), isPending: false }),
+  useSellerTrialStatus: () => ({
+    data: { status: 'not_started', startedAt: null, endsAt: null, daysRemaining: null },
+    isLoading: false,
+    isError: false,
+  }),
 }))
 vi.mock('./features/shops/useShops', () => ({
   useCreateShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
   usePublishShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateShopStatus: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteShop: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useShops: () => ({
     data: [
       {

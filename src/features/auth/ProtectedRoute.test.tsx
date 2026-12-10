@@ -10,6 +10,11 @@ import { ProtectedRoute } from './ProtectedRoute'
 vi.mock('../shops/useSellerAccounts', () => ({
   useSellerAccounts: () => ({ isLoading: false, isError: false, data: [{ id: 'acc-1' }] }),
   useCreateSellerAccount: () => ({ mutate: vi.fn(), isPending: false }),
+  useSellerTrialStatus: () => ({
+    data: { status: 'not_started', startedAt: null, endsAt: null, daysRemaining: null },
+    isLoading: false,
+    isError: false,
+  }),
 }))
 
 function makeFake(overrides: Partial<AuthContextValue> = {}): AuthContextValue {

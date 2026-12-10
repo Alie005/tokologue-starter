@@ -6,7 +6,8 @@
 -- This script contains no schema changes and no COMMIT.
 --
 -- Requires the Phase 1/2 identity and RLS migrations and the Phase 3 slug,
--- trial, public lookup, and publication-guard migrations to be applied.
+-- trial, public lookup, publication-guard, and lifecycle/trial-status
+-- migrations to be applied.
 
 begin;
 
@@ -56,6 +57,9 @@ declare
   v_trial_a timestamptz;
   v_trial_b timestamptz;
   v_trial_c timestamptz;
+  v_trial_status text;
+  v_trial_ends_at timestamptz;
+  v_days_remaining integer;
   v_status text;
   v_name text;
   v_description text;
@@ -169,8 +173,19 @@ begin
     raise exception 'FAIL: seller could not update the shop description';
   end if;
 
-  -- Allowed social-link keys work; invalid keys and non-object values fail
-  -- specifically through the shops_social_links_valid CHECK constraint.
+  select trial_status.status, trial_status.started_at, trial_status.ends_at,
+         trial_status.days_remaining
+  into v_trial_status, v_trial_started_at, v_trial_ends_at, v_days_remaining
+  from public.get_seller_account_trial_status(v_account_a) as trial_status;
+  if v_trial_status is distinct from 'not_started'
+     or v_trial_started_at is not null
+     or v_trial_ends_at is not null
+     or v_days_remaining is not null then
+    raise exception 'FAIL: new account trial should be Not started before publication';
+  end if;
+
+  -- Invalid keys, values, protocols, and WhatsApp numbers are rejected by the
+  -- database validators without changing the existing valid links.
   v_blocked := false;
   begin
     update public.shops
@@ -182,7 +197,7 @@ begin
     v_blocked := true;
   end;
   if not v_blocked then
-    raise exception 'FAIL: unsupported social-link key was not rejected by CHECK';
+    raise exception 'FAIL: unsupported social-link key was not rejected';
   end if;
 
   v_blocked := false;
@@ -194,7 +209,43 @@ begin
     v_blocked := true;
   end;
   if not v_blocked then
-    raise exception 'FAIL: non-object social_links was not rejected by CHECK';
+    raise exception 'FAIL: non-object social_links was not rejected';
+  end if;
+
+  v_blocked := false;
+  begin
+    update public.shops
+    set social_links = jsonb_build_object('instagram', 'javascript:alert(1)')
+    where id = v_shop_primary;
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: unsafe social-link protocol was not rejected';
+  end if;
+
+  v_blocked := false;
+  begin
+    update public.shops
+    set social_links = jsonb_build_object('website', 'https://seller:secret@example.com')
+    where id = v_shop_primary;
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: social-link URL with embedded credentials was accepted';
+  end if;
+
+  v_blocked := false;
+  begin
+    update public.shops
+    set social_links = jsonb_build_object('whatsapp', '123')
+    where id = v_shop_primary;
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: invalid WhatsApp number was not rejected by CHECK';
   end if;
 
   select social_links into v_social_links
@@ -349,8 +400,14 @@ begin
   values (v_account_a, 'Suspended ' || v_token, 'phase3-' || v_token || '-suspended', 'suspended')
   returning id, slug into v_shop_suspended, v_suspended_slug;
 
-  insert into public.shops (seller_account_id, name, slug, status)
-  values (v_account_a, 'Deleted ' || v_token, 'phase3-' || v_token || '-deleted', 'deleted')
+  insert into public.shops (seller_account_id, name, slug, status, deleted_at)
+  values (
+    v_account_a,
+    'Deleted ' || v_token,
+    'phase3-' || v_token || '-deleted',
+    'deleted',
+    now()
+  )
   returning id, slug into v_shop_deleted, v_deleted_slug;
 
   insert into public.shops (seller_account_id, name, slug, status)
@@ -417,39 +474,70 @@ begin
 
   reset role;
 
-  -- The existing moderation trigger has no admin exception. Check each
-  -- transition to and from each state independently as the SQL Editor role.
-  foreach v_status in array array['suspended', 'deleted'] loop
-    v_blocked := false;
-    begin
-      update public.shops set status = v_status where id = v_shop_mod_target;
-    exception when sqlstate 'P0001' then
-      v_blocked := true;
-    end;
-    if not v_blocked then
-      raise exception 'FAIL: admin could set moderation state %', v_status;
-    end if;
-  end loop;
-
-  foreach v_mod_state_shop_id in array array[v_shop_suspended, v_shop_deleted] loop
-    v_blocked := false;
-    begin
-      update public.shops set status = 'draft' where id = v_mod_state_shop_id;
-    exception when sqlstate 'P0001' then
-      v_blocked := true;
-    end;
-    if not v_blocked then
-      raise exception 'FAIL: admin could remove a moderation state';
-    end if;
-  end loop;
-
   if (select status from public.shops where id = v_shop_mod_target) is distinct from 'draft'
      or (select status from public.shops where id = v_shop_suspended) is distinct from 'suspended'
      or (select status from public.shops where id = v_shop_deleted) is distinct from 'deleted' then
-    raise exception 'FAIL: a blocked seller/admin moderation attempt changed a shop state';
+    raise exception 'FAIL: a blocked seller moderation attempt changed a shop state';
   end if;
 
-  raise notice 'PASS: seller and admin moderation-state transition restrictions';
+  raise notice 'PASS: sellers cannot set or remove Suspended/Deleted states';
+
+  -- The moderator RPC rejects ordinary authenticated sellers, but permits
+  -- the trusted Auth app_metadata moderator claim and restores prior status.
+  perform set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+    true
+  );
+  perform set_config('request.jwt.claim.sub', v_user_a::text, true);
+  set local role authenticated;
+
+  v_blocked := false;
+  begin
+    perform public.moderate_shop(v_shop_mod_target, 'suspend', 'Unauthorized regression attempt');
+  exception when sqlstate '42501' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: ordinary authenticated seller invoked shop moderation';
+  end if;
+  reset role;
+
+  perform set_config(
+    'request.jwt.claims',
+    jsonb_build_object(
+      'sub', v_user_a::text,
+      'role', 'authenticated',
+      'app_metadata', jsonb_build_object('platform_role', 'platform_moderator')
+    )::text,
+    true
+  );
+  perform set_config('request.jwt.claim.sub', v_user_a::text, true);
+  set local role authenticated;
+
+  perform public.moderate_shop(v_shop_mod_target, 'suspend', 'Integrated moderator regression');
+  select count(*) into v_count
+  from public.list_moderation_shops()
+  where id = v_shop_mod_target and status = 'suspended';
+  if v_count <> 1 then
+    raise exception 'FAIL: moderator suspension did not make the shop visible in moderator listing';
+  end if;
+
+  perform public.moderate_shop(v_shop_mod_target, 'restore', 'Integrated restore regression');
+  reset role;
+
+  if (select status from public.shops where id = v_shop_mod_target) is distinct from 'draft'
+     or (
+       select count(*) from private.shop_lifecycle_audit
+       where shop_id = v_shop_mod_target
+         and old_status = 'draft'
+         and new_status = 'suspended'
+         and reason = 'Integrated moderator regression'
+     ) <> 1 then
+    raise exception 'FAIL: moderator restore did not restore prior status and retain its audit event';
+  end if;
+
+  raise notice 'PASS: moderator-only suspension, restoration, and audit';
 
   -- Account isolation: B cannot read/update A's shops or account, nor insert
   -- into A's account. B can read its own shop. Owner B adds E as a member.
@@ -469,6 +557,16 @@ begin
   select count(*) into v_count from public.seller_accounts where id = v_account_a;
   if v_count <> 0 then
     raise exception 'FAIL: Seller B could read Seller A account';
+  end if;
+
+  v_blocked := false;
+  begin
+    perform public.get_seller_account_trial_status(v_account_a);
+  exception when sqlstate '42501' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: Seller B could inspect Seller A trial status';
   end if;
 
   update public.shops set name = 'Cross-account modification' where id = v_shop_primary;
@@ -657,6 +755,30 @@ begin
     raise exception 'FAIL: publication changed the stable slug';
   end if;
 
+  perform set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+    true
+  );
+  perform set_config('request.jwt.claim.sub', v_user_a::text, true);
+  set local role authenticated;
+
+  select trial_status.status, trial_status.started_at, trial_status.ends_at,
+         trial_status.days_remaining
+  into v_trial_status, v_trial_started_at, v_trial_ends_at, v_days_remaining
+  from public.get_seller_account_trial_status(v_account_a) as trial_status;
+
+  if v_trial_status is distinct from 'active'
+     or v_trial_started_at is distinct from v_trial_a
+     or v_trial_ends_at is distinct from v_trial_a + interval '30 days'
+     or v_days_remaining is null
+     or v_days_remaining < 1
+     or v_days_remaining > 30 then
+    reset role;
+    raise exception 'FAIL: trial status, exact 30-day end, or remaining days are incorrect';
+  end if;
+  reset role;
+
   -- Once published, sellers cannot clear the now-non-null timestamp.
   perform set_config(
     'request.jwt.claims',
@@ -735,14 +857,41 @@ begin
   set name = 'Additional renamed ' || v_token
   where id = v_shop_additional;
 
-  delete from public.shops where id = v_shop_additional;
+  v_blocked := false;
+  begin
+    delete from public.shops where id = v_shop_additional;
+  exception when sqlstate '42501' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: seller directly deleted a shop instead of using the soft-delete workflow';
+  end if;
+
+  v_blocked := false;
+  begin
+    update public.shops set status = 'deleted' where id = v_shop_additional;
+  exception when sqlstate 'P0001' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: seller directly transitioned a shop to Deleted';
+  end if;
+
+  perform public.seller_delete_shop(v_shop_additional);
   reset role;
 
   select trial_started_at into v_trial_started_at
   from public.seller_accounts where id = v_account_a;
 
   if v_changed <> 1 or v_published_at is null
-     or v_trial_started_at is distinct from v_trial_a then
+     or v_trial_started_at is distinct from v_trial_a
+     or not exists (
+       select 1 from public.shops
+       where id = v_shop_additional
+         and status = 'deleted'
+         and deleted_at is not null
+         and slug = 'phase3-' || v_token || '-additional'
+     ) then
     raise exception 'FAIL: additional publication/rename/delete restarted the account trial';
   end if;
 
@@ -879,6 +1028,18 @@ begin
     raise exception 'FAIL: trial should be inactive after 30 days';
   end if;
 
+  select trial_status.status, trial_status.started_at, trial_status.ends_at,
+         trial_status.days_remaining
+  into v_trial_status, v_trial_started_at, v_trial_ends_at, v_days_remaining
+  from public.get_seller_account_trial_status(v_account_a) as trial_status;
+  if v_trial_status is distinct from 'expired'
+     or v_trial_started_at is null
+     or v_trial_ends_at is distinct from v_trial_started_at + interval '30 days'
+     or v_days_remaining is distinct from 0 then
+    reset role;
+    raise exception 'FAIL: expired trial status or end boundary is incorrect';
+  end if;
+
   reset role;
 
   update public.seller_accounts
@@ -953,6 +1114,26 @@ begin
   end;
   if not v_direct_select_denied then
     raise exception 'FAIL: anon can directly SELECT from public.seller_accounts';
+  end if;
+
+  v_direct_select_denied := false;
+  begin
+    perform 1 from private.shop_lifecycle_audit limit 1;
+  exception when sqlstate '42501' then
+    v_direct_select_denied := true;
+  end;
+  if not v_direct_select_denied then
+    raise exception 'FAIL: anon can directly SELECT from private.shop_lifecycle_audit';
+  end if;
+
+  v_direct_select_denied := false;
+  begin
+    perform 1 from private.shop_moderation_state limit 1;
+  exception when sqlstate '42501' then
+    v_direct_select_denied := true;
+  end;
+  if not v_direct_select_denied then
+    raise exception 'FAIL: anon can directly SELECT from private.shop_moderation_state';
   end if;
 
   select p.name, p.slug, p.description, p.social_links
@@ -1070,6 +1251,26 @@ begin
   end;
   if not v_blocked then
     raise exception 'FAIL: seller deleted an account after its trial started';
+  end if;
+
+  v_blocked := false;
+  begin
+    perform 1 from private.shop_lifecycle_audit limit 1;
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: authenticated seller can directly read private.shop_lifecycle_audit';
+  end if;
+
+  v_blocked := false;
+  begin
+    perform 1 from private.shop_moderation_state limit 1;
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: authenticated seller can directly read private.shop_moderation_state';
   end if;
 
   reset role;

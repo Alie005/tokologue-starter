@@ -5,10 +5,19 @@ import { getShopErrorMessage } from './shopErrors'
 import { buildPublicShopUrl } from './publicShopUrl'
 import type { SellerAccount } from './useSellerAccounts'
 import { ShopEditForm } from './ShopEditForm'
-import { usePublishShop, useShops, type ShopRecord, type ShopStatus } from './useShops'
+import {
+  useDeleteShop,
+  usePublishShop,
+  useShops,
+  useUpdateShopStatus,
+  type ShopRecord,
+  type ShopStatus,
+} from './useShops'
 
 interface ShopListProps {
   sellerAccounts: SellerAccount[]
+  selectedAccountId?: string
+  onSelectedAccountChange?: (accountId: string) => void
 }
 
 const statusLabels: Record<ShopStatus, string> = {
@@ -29,23 +38,51 @@ const statusClasses: Record<ShopStatus, string> = {
   deleted: 'bg-slate-100 text-slate-500',
 }
 
+const lifecycleActions: Partial<Record<ShopStatus, { status: ShopStatus; label: string }[]>> = {
+  published: [
+    { status: 'unlisted', label: 'Unlist shop' },
+    { status: 'temporarily_closed', label: 'Temporarily close shop' },
+  ],
+  unlisted: [
+    { status: 'draft', label: 'Return to Draft' },
+    { status: 'published', label: 'Publish shop' },
+    { status: 'temporarily_closed', label: 'Temporarily close shop' },
+  ],
+  temporarily_closed: [
+    { status: 'published', label: 'Reopen shop' },
+    { status: 'unlisted', label: 'Make Unlisted' },
+  ],
+}
+
 function matchesSearch(shop: ShopRecord, search: string): boolean {
   const term = search.trim().toLowerCase()
   return !term || shop.name.toLowerCase().includes(term) || shop.slug.toLowerCase().includes(term)
 }
 
-export function ShopList({ sellerAccounts }: ShopListProps) {
-  const [selectedAccountId, setSelectedAccountId] = useState(sellerAccounts[0]?.id ?? '')
+export function ShopList({
+  sellerAccounts,
+  selectedAccountId: controlledAccountId,
+  onSelectedAccountChange,
+}: ShopListProps) {
+  const [internalAccountId, setInternalAccountId] = useState(sellerAccounts[0]?.id ?? '')
+  const selectedAccountId = controlledAccountId ?? internalAccountId
+  const setSelectedAccountId = onSelectedAccountChange ?? setInternalAccountId
   const [search, setSearch] = useState('')
   const [activeShopId, setActiveShopId] = useState<string | null>(null)
   const [isEditingActiveShop, setIsEditingActiveShop] = useState(false)
   const [isConfirmingPublication, setIsConfirmingPublication] = useState(false)
+  const [confirmingLifecycleStatus, setConfirmingLifecycleStatus] = useState<ShopStatus | null>(null)
+  const [isConfirmingDeletion, setIsConfirmingDeletion] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
+  const [lifecycleMessage, setLifecycleMessage] = useState<string | null>(null)
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null)
   const [publicationError, setPublicationError] = useState<string | null>(null)
   const [publicationMessage, setPublicationMessage] = useState<string | null>(null)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
   const publicationLock = useRef(false)
   const publishShop = usePublishShop()
+  const updateShopStatus = useUpdateShopStatus()
+  const deleteShop = useDeleteShop()
   const activeAccountId = sellerAccounts.some((account) => account.id === selectedAccountId)
     ? selectedAccountId
     : sellerAccounts[0]?.id ?? ''
@@ -61,11 +98,14 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
       setActiveShopId(null)
       setIsEditingActiveShop(false)
       setIsConfirmingPublication(false)
+      setConfirmingLifecycleStatus(null)
+      setIsConfirmingDeletion(false)
       setPublicationError(null)
+      setLifecycleError(null)
       setPublicationMessage(null)
       setSavedMessage(null)
     }
-  }, [activeAccountId, selectedAccountId])
+  }, [activeAccountId, selectedAccountId, setSelectedAccountId])
 
   useEffect(() => {
     if (
@@ -76,7 +116,10 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
       setActiveShopId(null)
       setIsEditingActiveShop(false)
       setIsConfirmingPublication(false)
+      setConfirmingLifecycleStatus(null)
+      setIsConfirmingDeletion(false)
       setPublicationError(null)
+      setLifecycleError(null)
       setPublicationMessage(null)
       setSavedMessage(null)
     }
@@ -91,9 +134,38 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
     setActiveShopId(shopId)
     setIsEditingActiveShop(false)
     setIsConfirmingPublication(false)
+    setConfirmingLifecycleStatus(null)
+    setIsConfirmingDeletion(false)
     setPublicationError(null)
+    setLifecycleError(null)
+    setLifecycleMessage(null)
     setPublicationMessage(null)
     setSavedMessage(null)
+  }
+
+  const handleLifecycleChange = async (status: ShopStatus) => {
+    if (!activeShop || updateShopStatus.isPending) return
+    setLifecycleError(null)
+    try {
+      const updatedShop = await updateShopStatus.mutateAsync({ shopId: activeShop.id, status })
+      setConfirmingLifecycleStatus(null)
+      setLifecycleMessage(`${updatedShop.name} is now ${statusLabels[status]}.`)
+    } catch (error) {
+      setLifecycleError(error instanceof Error ? error.message : 'Could not change this shop status.')
+    }
+  }
+
+  const handleShopDeletion = async () => {
+    if (!activeShop || deleteShop.isPending) return
+    setLifecycleError(null)
+    try {
+      await deleteShop.mutateAsync({ shopId: activeShop.id })
+      setIsConfirmingDeletion(false)
+      setActiveShopId(null)
+      setLifecycleMessage(`${activeShop.name} was moved to Deleted. Its record is retained for audit.`)
+    } catch (error) {
+      setLifecycleError(error instanceof Error ? error.message : 'Could not delete this shop.')
+    }
   }
 
   const handlePublish = async () => {
@@ -183,6 +255,14 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                 </p>
                 <p className="mt-1 font-semibold text-ink">{activeShop.name}</p>
                 <p className="mt-1 text-xs text-muted">
+                  First published:{' '}
+                  {activeShop.publishedAt
+                    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(
+                        new Date(activeShop.publishedAt),
+                      )
+                    : 'Not published'}
+                </p>
+                <p className="mt-1 text-xs text-muted">
                   {activeShop.status === 'published' ? (
                     <>
                       Public shop page:{' '}
@@ -235,6 +315,37 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
                   ) : null}
                 </div>
               ) : null}
+              {!isEditingActiveShop ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(lifecycleActions[activeShop.status] ?? []).map(({ status, label }) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => {
+                        setLifecycleError(null)
+                        setConfirmingLifecycleStatus(status)
+                      }}
+                      disabled={updateShopStatus.isPending}
+                      className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-ink hover:bg-canvas disabled:opacity-60"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  {activeShop.status !== 'suspended' && activeShop.status !== 'deleted' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLifecycleError(null)
+                        setIsConfirmingDeletion(true)
+                      }}
+                      disabled={deleteShop.isPending}
+                      className="rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                    >
+                      Delete shop
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : activeShopId && shopsQuery.isLoading ? (
             <p className="text-sm text-muted" role="status">Verifying the selected shop…</p>
@@ -253,6 +364,60 @@ export function ShopList({ sellerAccounts }: ShopListProps) {
               />
             </div>
           ) : null}
+          {activeShop && confirmingLifecycleStatus ? (
+            <div className="mt-4 border-t border-brand/15 pt-4" role="group" aria-label="Confirm shop status change">
+              <p className="text-sm text-muted">
+                Change this shop from {statusLabels[activeShop.status]} to {statusLabels[confirmingLifecycleStatus]}?
+                Its URL and first publication date will be preserved.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLifecycleChange(confirmingLifecycleStatus)}
+                  disabled={updateShopStatus.isPending}
+                  className="rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {updateShopStatus.isPending ? 'Saving…' : 'Confirm status change'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingLifecycleStatus(null)}
+                  disabled={updateShopStatus.isPending}
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-muted disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {activeShop && isConfirmingDeletion ? (
+            <div className="mt-4 border-t border-brand/15 pt-4" role="group" aria-label="Confirm shop deletion">
+              <p className="text-sm text-muted">
+                Mark {activeShop.name} as Deleted? It will disappear from your shop list and public lookup.
+                Its database record will be retained for audit.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleShopDeletion()}
+                  disabled={deleteShop.isPending}
+                  className="rounded-xl bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {deleteShop.isPending ? 'Deleting…' : 'Confirm deletion'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmingDeletion(false)}
+                  disabled={deleteShop.isPending}
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-muted disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {lifecycleError ? <p role="alert" className={`${errorClasses} mt-3`}>{lifecycleError}</p> : null}
+          {lifecycleMessage ? <p role="status" className="mt-3 text-sm font-medium text-green-700">{lifecycleMessage}</p> : null}
           {activeShop && isConfirmingPublication && activeShop.status === 'draft' ? (
             <div className="mt-4 border-t border-brand/15 pt-4" role="group" aria-label="Confirm shop publication">
               <p className="text-sm text-muted">

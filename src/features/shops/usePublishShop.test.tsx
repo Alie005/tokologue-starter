@@ -22,7 +22,10 @@ const signedIn: AuthContextValue = {
 }
 
 function makeWrapper(value: AuthContextValue) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return makeWrapperWithClient(value, new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+}
+
+function makeWrapperWithClient(value: AuthContextValue, client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={client}>
@@ -68,8 +71,12 @@ describe('usePublishShop', () => {
     const publishedShop = { ...draftShop, status: 'published' }
     const updateQuery = makeUpdateBuilder({ data: publishedShop, error: null })
     fromMock.mockReturnValue({ update: updateQuery.update })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidateQueries = vi.spyOn(client, 'invalidateQueries')
 
-    const { result } = renderHook(() => usePublishShop(), { wrapper: makeWrapper(signedIn) })
+    const { result } = renderHook(() => usePublishShop(), {
+      wrapper: makeWrapperWithClient(signedIn, client),
+    })
     let resultShop: ShopRecord | undefined
 
     await act(async () => {
@@ -87,6 +94,12 @@ describe('usePublishShop', () => {
       slug: 'corner-shop',
       status: 'published',
       description: 'A neighborhood shop',
+      socialLinks: {},
+      publishedAt: null,
+      deletedAt: null,
+    })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['seller-trial-status', 'user-1', 'account-1'],
     })
   })
 

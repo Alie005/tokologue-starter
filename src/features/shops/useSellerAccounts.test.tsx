@@ -3,12 +3,12 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
-import { useCreateSellerAccount, useSellerAccounts } from './useSellerAccounts'
+import { useCreateSellerAccount, useSellerAccounts, useSellerTrialStatus } from './useSellerAccounts'
 
-const { fromMock } = vi.hoisted(() => ({ fromMock: vi.fn() }))
+const { fromMock, rpcMock } = vi.hoisted(() => ({ fromMock: vi.fn(), rpcMock: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({
   isSupabaseConfigured: true,
-  supabase: { from: fromMock },
+  supabase: { from: fromMock, rpc: rpcMock },
 }))
 
 const user = { id: 'user-1' } as unknown as AuthContextValue['user']
@@ -37,6 +37,42 @@ function makeWrapper(value: AuthContextValue) {
 
 beforeEach(() => {
   fromMock.mockReset()
+  rpcMock.mockReset()
+})
+
+describe('useSellerTrialStatus', () => {
+  it('loads authoritative trial status for the selected account', async () => {
+    rpcMock.mockResolvedValue({
+      data: [{
+        status: 'active',
+        started_at: '2026-12-09T10:00:00Z',
+        ends_at: '2027-01-08T10:00:00Z',
+        days_remaining: 30,
+      }],
+      error: null,
+    })
+
+    const { result } = renderHook(() => useSellerTrialStatus('acc-1'), { wrapper: makeWrapper(base) })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(rpcMock).toHaveBeenCalledWith('get_seller_account_trial_status', {
+      p_account_id: 'acc-1',
+    })
+    expect(result.current.data).toEqual({
+      status: 'active',
+      startedAt: '2026-12-09T10:00:00Z',
+      endsAt: '2027-01-08T10:00:00Z',
+      daysRemaining: 30,
+    })
+  })
+
+  it('does not request another account trial when signed out', () => {
+    const { result } = renderHook(() => useSellerTrialStatus('acc-1'), {
+      wrapper: makeWrapper({ ...base, user: null, status: 'signed-out' }),
+    })
+    expect(result.current.isFetching).toBe(false)
+    expect(rpcMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('useSellerAccounts', () => {

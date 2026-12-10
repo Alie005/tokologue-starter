@@ -132,6 +132,34 @@ Expected final ACLs (owner privileges unchanged):
 Project-wide default privileges are not modified. Requires PostgreSQL 17+
 (`MAINTAIN`). RLS remains the row-level gate.
 
+## Phase 3 shop lifecycle and public access
+
+The Phase 3 migrations extend the initial schema with stable shop slugs,
+descriptions, approved social-link fields, publication timestamps, and a
+seller-account-level 30-day trial. `public.get_published_shop_by_slug(text)` is
+the narrow public read API: it returns only name, slug, description, and social
+links for an exact matching shop whose status is `published`. Anonymous users
+do not receive direct `SELECT` access to `public.shops`.
+
+The seller explicitly changes a Draft shop to Published. The publication
+trigger sets `published_at` once and starts `seller_accounts.trial_started_at`
+once, on the seller account's first publication. Other shops share that trial;
+renaming, deleting, or changing shop lifecycle state does not reset it. Sellers
+may use the supported Draft, Published, Unlisted, and Temporarily closed
+transitions. Suspended and Deleted states are reserved for trusted moderation
+or soft-deletion workflows.
+
+Migration `202612100001_phase3_lifecycle_and_trial_status.sql` adds the
+moderator RPCs, private lifecycle audit/state tables, safe social-link
+validation, soft deletion, and a membership-checked trial-status RPC. Moderator
+authorization uses the trusted Supabase Auth
+`app_metadata.platform_role = 'platform_moderator'` claim; the frontend check
+is only a UI gate, and the RPCs enforce authorization in the database.
+`supabase/tests/phase3_integrated_regression.sql` is the rollback-only
+cross-feature SQL regression and requires all Phase 3 migrations to be applied
+before execution. Source definitions and frontend tests do not establish that
+the new migration has been applied or that SQL behavior has passed in staging.
+
 ## Deployment status (Phase 1)
 
 Phase 1 migrations are applied to both Supabase environments and the RLS test

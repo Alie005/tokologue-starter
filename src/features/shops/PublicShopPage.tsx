@@ -3,28 +3,7 @@ import { useParams } from 'react-router-dom'
 import { Check, Copy, Share2 } from 'lucide-react'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { usePublicShop } from './useShops'
-
-const socialLinkLabels: Record<string, string> = {
-  instagram: 'Instagram',
-  whatsapp: 'WhatsApp',
-  twitter: 'Twitter',
-  facebook: 'Facebook',
-  tiktok: 'TikTok',
-  website: 'Website',
-}
-
-function safeSocialLink(key: string, value: string): string | null {
-  if (key === 'whatsapp') {
-    const phone = value.replace(/[^0-9]/g, '')
-    return phone ? `https://wa.me/${phone}` : null
-  }
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
-  } catch {
-    return null
-  }
-}
+import { getSocialLinkHref, socialLinkFields } from './socialLinks'
 
 export function PublicShopPage() {
   const { slug = '' } = useParams()
@@ -32,6 +11,14 @@ export function PublicShopPage() {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const publicUrl = slug ? buildPublicShopUrl(slug) : ''
   const canShare = 'share' in navigator && typeof navigator.share === 'function'
+  const publicShop = shopQuery.data
+  const socialLinks = publicShop
+    ? socialLinkFields.flatMap(({ key, label }) => {
+        const value = publicShop.socialLinks[key]
+        const href = typeof value === 'string' ? getSocialLinkHref(key, value) : null
+        return href ? [{ key, label, href }] : []
+      })
+    : []
 
   async function copyUrl() {
     try {
@@ -95,27 +82,21 @@ export function PublicShopPage() {
                 <p className="text-sm text-muted">No shop description has been added.</p>
               )}
 
-              {Object.entries(shopQuery.data.socialLinks).length > 0 ? (
+              {socialLinks.length > 0 ? (
                 <div className="mt-6">
                   <h2 className="mb-3 text-sm font-semibold">Find this shop</h2>
                   <div className="flex flex-wrap gap-2">
-                    {Object.entries(shopQuery.data.socialLinks).map(([key, value]) => {
-                      const href =
-                        typeof value === 'string'
-                          ? safeSocialLink(key, value)
-                          : null
-                      return href ? (
-                        <a
-                          key={key}
-                          href={href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-xl border border-line px-3 py-2 text-sm font-medium text-brand-dark hover:bg-canvas"
-                        >
-                          {socialLinkLabels[key] ?? key}
-                        </a>
-                      ) : null
-                    })}
+                    {socialLinks.map(({ key, label, href }) => (
+                      <a
+                        key={key}
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-xl border border-line px-3 py-2 text-sm font-medium text-brand-dark hover:bg-canvas"
+                      >
+                        {label}
+                      </a>
+                    ))}
                   </div>
                 </div>
               ) : null}

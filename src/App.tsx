@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowUpRight,
   Bell,
@@ -28,6 +28,8 @@ import { ShopList } from './features/shops/ShopList'
 import { SellerIdCard } from './features/shops/SellerIdCard'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
 import { PublicShopPage } from './features/shops/PublicShopPage'
+import { TrialSummaryCard } from './features/shops/TrialSummaryCard'
+import { ModerationPage } from './features/shops/ModerationPage'
 import { useSellerAccounts } from './features/shops/useSellerAccounts'
 
 const navigation = [
@@ -40,9 +42,18 @@ const navigation = [
 ]
 
 function SellerWorkspace() {
+  const { user } = useAuth()
   const { data: sellerAccounts = [], isLoading: isSellerAccountsLoading } = useSellerAccounts()
   const [isCreatingShop, setIsCreatingShop] = useState(false)
   const [isFindingShop, setIsFindingShop] = useState(false)
+  const [selectedAccountId, setSelectedAccountId] = useState('')
+  const activeAccountId = sellerAccounts.some((account) => account.id === selectedAccountId)
+    ? selectedAccountId
+    : sellerAccounts[0]?.id ?? ''
+
+  useEffect(() => {
+    if (activeAccountId !== selectedAccountId) setSelectedAccountId(activeAccountId)
+  }, [activeAccountId, selectedAccountId])
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -104,6 +115,7 @@ function SellerWorkspace() {
 
         <main className="mx-auto max-w-7xl px-5 py-8 md:px-9 md:py-10">
           <SellerIdCard sellerAccounts={sellerAccounts} isLoading={isSellerAccountsLoading} />
+          {activeAccountId ? <TrialSummaryCard sellerAccountId={activeAccountId} /> : null}
 
           <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
@@ -153,7 +165,16 @@ function SellerWorkspace() {
             </div>
           ) : null}
 
-          <ShopList sellerAccounts={sellerAccounts} />
+          <ShopList
+            sellerAccounts={sellerAccounts}
+            selectedAccountId={activeAccountId}
+            onSelectedAccountChange={setSelectedAccountId}
+          />
+          {user?.app_metadata?.platform_role === 'platform_moderator' ? (
+            <a href={`${import.meta.env.BASE_URL}workspace/moderation`} className="mb-6 inline-block text-sm font-semibold text-brand-dark underline">
+              Open platform moderation
+            </a>
+          ) : null}
 
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Workspace summary">
             {[
@@ -249,6 +270,7 @@ export default function App() {
             </SellerAccountWorkspace>
           }
         />
+        <Route path="/workspace/moderation" element={<ModerationPage />} />
       </Route>
       <Route path="/" element={<IndexRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />

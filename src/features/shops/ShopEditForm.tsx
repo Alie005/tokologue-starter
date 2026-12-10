@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { errorClasses, inputClasses, labelClasses, primaryButtonClasses } from '../auth/styles'
 import { getShopErrorMessage } from './shopErrors'
 import { useShop, useUpdateShop, type ShopRecord } from './useShops'
+import { socialLinkFields, type SocialLinks } from './socialLinks'
 
 interface ShopEditFormProps {
   shopId: string
@@ -14,12 +15,14 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
   const updateShop = useUpdateShop()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [socialLinks, setSocialLinks] = useState<SocialLinks>({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
     if (shopQuery.data) {
       setName(shopQuery.data.name)
       setDescription(shopQuery.data.description ?? '')
+      setSocialLinks(shopQuery.data.socialLinks ?? {})
     }
   }, [shopQuery.data])
 
@@ -41,6 +44,7 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
         shopId,
         name: trimmedName,
         description: description.trim() ? description : null,
+        socialLinks,
       })
       onSaved(updatedShop)
     } catch (error) {
@@ -65,6 +69,16 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
               until it is published.
             </p>
           ) : null}
+          <p className="mt-2 text-sm text-muted">
+            First published:{' '}
+            <span className="font-medium text-ink">
+              {shopQuery.data?.publishedAt
+                ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(
+                    new Date(shopQuery.data.publishedAt),
+                  )
+                : 'Not published'}
+            </span>
+          </p>
         </div>
         <button
           type="button"
@@ -124,6 +138,33 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
               disabled={updateShop.isPending}
             />
           </div>
+
+          <fieldset className="space-y-3">
+            <legend className={`${labelClasses} mb-2`}>Social links <span className="font-normal text-muted">(optional)</span></legend>
+            <p className="text-xs text-muted">
+              Add safe HTTP(S) links. Leave a field blank to remove it. Enter WhatsApp as an
+              international phone number.
+            </p>
+            {socialLinkFields.map(({ key, label, placeholder }) => (
+              <div key={key}>
+                <label className={labelClasses} htmlFor={`edit-shop-social-${key}`}>{label}</label>
+                <input
+                  id={`edit-shop-social-${key}`}
+                  className={inputClasses}
+                  type="text"
+                  inputMode={key === 'whatsapp' ? 'tel' : 'url'}
+                  autoComplete="url"
+                  placeholder={placeholder}
+                  value={socialLinks[key] ?? ''}
+                  onChange={(event) => {
+                    setSocialLinks((current) => ({ ...current, [key]: event.target.value }))
+                    if (errorMessage) setErrorMessage(null)
+                  }}
+                  disabled={updateShop.isPending}
+                />
+              </div>
+            ))}
+          </fieldset>
 
           {errorMessage ? (
             <p id="edit-shop-error" className={errorClasses} role="alert">

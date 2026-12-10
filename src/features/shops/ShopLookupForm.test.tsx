@@ -176,6 +176,7 @@ describe('ShopLookupForm', () => {
       shopId: 'shop-1',
       name: 'Corner Market',
       description: null,
+      socialLinks: {},
     })
   })
 })

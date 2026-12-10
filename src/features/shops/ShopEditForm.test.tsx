@@ -53,6 +53,7 @@ describe('ShopEditForm', () => {
       'Draft — only authorized sellers can access this shop.',
     )
     expect(screen.getByRole('note')).toHaveTextContent('It will not appear publicly until it is published.')
+    expect(screen.getByText('First published:')).toHaveTextContent('Not published')
   })
 
   it('saves a name edit and passes the database-returned record to the caller', async () => {
@@ -75,6 +76,7 @@ describe('ShopEditForm', () => {
       shopId: 'shop-1',
       name: 'Corner Market',
       description: 'A neighborhood shop',
+      socialLinks: {},
     })
     expect(onSaved).toHaveBeenCalledWith(updatedShop)
   })
@@ -91,6 +93,29 @@ describe('ShopEditForm', () => {
       shopId: 'shop-1',
       name: 'Corner Shop',
       description: null,
+      socialLinks: {},
+    })
+  })
+
+  it('edits supported social links and removes cleared values', async () => {
+    const user = userEvent.setup()
+    queryState.data = {
+      ...existingShop,
+      socialLinks: { instagram: 'https://instagram.com/old-shop', whatsapp: '254712345678' },
+    }
+    mutateAsync.mockResolvedValueOnce(existingShop)
+    render(<ShopEditForm shopId="shop-1" onClose={vi.fn()} onSaved={vi.fn()} />)
+
+    await user.clear(screen.getByLabelText('Instagram'))
+    await user.type(screen.getByLabelText('Instagram'), 'instagram.com/new-shop')
+    await user.clear(screen.getByLabelText('WhatsApp'))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(mutateAsync).toHaveBeenCalledWith({
+      shopId: 'shop-1',
+      name: 'Corner Shop',
+      description: 'A neighborhood shop',
+      socialLinks: { instagram: 'instagram.com/new-shop', whatsapp: '' },
     })
   })
 

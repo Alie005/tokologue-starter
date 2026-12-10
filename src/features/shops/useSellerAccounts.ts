@@ -13,6 +13,20 @@ export interface SellerAccount {
   isOwner: boolean
 }
 
+export interface SellerTrialStatus {
+  status: 'not_started' | 'active' | 'expired'
+  startedAt: string | null
+  endsAt: string | null
+  daysRemaining: number | null
+}
+
+interface RawSellerTrialStatus {
+  status: SellerTrialStatus['status']
+  started_at: string | null
+  ends_at: string | null
+  days_remaining: number | null
+}
+
 interface RawAccount {
   id: string
   seller_id: string
@@ -51,6 +65,35 @@ export function useSellerAccounts() {
         throw error
       }
       return ((data as RawAccount[] | null) ?? []).map((raw) => mapAccount(raw, userId))
+    },
+  })
+}
+
+export function useSellerTrialStatus(sellerAccountId: string) {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+
+  return useQuery({
+    queryKey: ['seller-trial-status', userId, sellerAccountId],
+    enabled: Boolean(userId) && Boolean(sellerAccountId) && Boolean(supabase),
+    staleTime: 60_000,
+    queryFn: async (): Promise<SellerTrialStatus> => {
+      if (!userId) throw new Error('You must be signed in to view trial status.')
+      if (!supabase) throw new Error('Supabase is not configured.')
+
+      const { data, error } = await supabase.rpc('get_seller_account_trial_status', {
+        p_account_id: sellerAccountId,
+      })
+      if (error) throw error
+
+      const row = ((data as RawSellerTrialStatus[] | null) ?? [])[0]
+      if (!row) throw new Error('Trial status was not returned for this seller account.')
+      return {
+        status: row.status,
+        startedAt: row.started_at,
+        endsAt: row.ends_at,
+        daysRemaining: row.days_remaining,
+      }
     },
   })
 }

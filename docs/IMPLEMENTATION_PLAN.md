@@ -58,6 +58,14 @@ This closes the database foundation only; it is not a security audit or producti
 - All checks pass: typecheck ✓, lint ✓, test 44/44 ✓, build ✓
 - Ready for staging migration apply and security review
 
+**Status (Tasks 10–17 implementation):** Seller lifecycle controls, safe social
+links, moderator workflows, and account-level trial status are implemented in
+the repository. Frontend tests, typecheck, lint, and production build are
+verified locally. Migration `202612100001_phase3_lifecycle_and_trial_status.sql`
+and the integrated rollback-only SQL regression still require staging
+application/execution; source inspection and mocked frontend tests are not
+staging verification.
+
 ## Phase 4 — Product catalogue
 - Product create/edit.
 - Product images and storage policies.

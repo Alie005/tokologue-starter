@@ -5,7 +5,7 @@ import type { ShopRecord } from './useShops'
 import type { SellerAccount } from './useSellerAccounts'
 import { ShopList } from './ShopList'
 
-const { shopsState, publishState, useShopsMock } = vi.hoisted(() => ({
+const { shopsState, publishState, lifecycleState, deletionState, useShopsMock } = vi.hoisted(() => ({
   shopsState: {
     accountOne: [] as ShopRecord[],
     accountTwo: [] as ShopRecord[],
@@ -20,12 +20,22 @@ const { shopsState, publishState, useShopsMock } = vi.hoisted(() => ({
     mutateAsync: vi.fn(),
     isPending: false,
   },
+  lifecycleState: {
+    mutateAsync: vi.fn(),
+    isPending: false,
+  },
+  deletionState: {
+    mutateAsync: vi.fn(),
+    isPending: false,
+  },
   useShopsMock: vi.fn(),
 }))
 
 vi.mock('./useShops', () => ({
   useShops: (sellerAccountId: string) => useShopsMock(sellerAccountId),
   usePublishShop: () => publishState,
+  useUpdateShopStatus: () => lifecycleState,
+  useDeleteShop: () => deletionState,
 }))
 
 vi.mock('./ShopEditForm', () => ({
@@ -106,6 +116,10 @@ beforeEach(() => {
   shopsState.savedShop = { ...cornerShop, name: 'Corner Market' }
   publishState.mutateAsync.mockReset()
   publishState.isPending = false
+  lifecycleState.mutateAsync.mockReset()
+  lifecycleState.isPending = false
+  deletionState.mutateAsync.mockReset()
+  deletionState.isPending = false
   useShopsMock.mockReset()
   useShopsMock.mockImplementation((sellerAccountId: string) => ({
     data: sellerAccountId === 'account-1' ? shopsState.accountOne : shopsState.accountTwo,
@@ -246,6 +260,43 @@ describe('ShopList', () => {
       'You do not have permission to publish this shop.',
     )
     expect(screen.queryByText(/is now published/)).not.toBeInTheDocument()
+  })
+
+  it('confirms and applies unlisting while preserving the shop identity', async () => {
+    const user = userEvent.setup()
+    lifecycleState.mutateAsync.mockResolvedValueOnce({ ...cornerShop, status: 'unlisted' })
+    render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
+
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[0])
+    await user.click(screen.getByRole('button', { name: 'Unlist shop' }))
+    expect(screen.getByRole('group', { name: 'Confirm shop status change' })).toHaveTextContent(
+      'Its URL and first publication date will be preserved.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Confirm status change' }))
+
+    expect(lifecycleState.mutateAsync).toHaveBeenCalledWith({
+      shopId: 'shop-1',
+      status: 'unlisted',
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent('Corner Shop is now Unlisted.')
+  })
+
+  it('routes seller deletion through the confirmed soft-delete workflow', async () => {
+    const user = userEvent.setup()
+    deletionState.mutateAsync.mockResolvedValueOnce(undefined)
+    render(<ShopList sellerAccounts={[sellerAccounts[0]]} />)
+
+    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[0])
+    await user.click(screen.getByRole('button', { name: 'Delete shop' }))
+    expect(screen.getByRole('group', { name: 'Confirm shop deletion' })).toHaveTextContent(
+      'database record will be retained for audit',
+    )
+    await user.click(screen.getByRole('button', { name: 'Confirm deletion' }))
+
+    expect(deletionState.mutateAsync).toHaveBeenCalledWith({ shopId: 'shop-1' })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Corner Shop was moved to Deleted.',
+    )
   })
 
   it('switches the active shop within the same seller account', async () => {

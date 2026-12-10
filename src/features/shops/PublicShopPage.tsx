@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Check, Copy, Share2 } from 'lucide-react'
 import { buildPublicShopUrl } from './publicShopUrl'
+import { PublicShopProducts } from '../products/PublicShopProducts'
 import { usePublicShop } from './useShops'
 import { getSocialLinkHref, socialLinkFields } from './socialLinks'
 
@@ -48,7 +49,7 @@ export function PublicShopPage() {
 
   return (
     <main className="min-h-screen bg-canvas px-5 py-10 text-ink">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-6xl">
         {shopQuery.isLoading ? (
           <section className="rounded-2xl border border-line bg-white p-6 shadow-soft" role="status">
             Loading shop…
@@ -68,7 +69,7 @@ export function PublicShopPage() {
             </p>
           </section>
         ) : (
-          <article className="overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
+          <article className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
             <div className="border-b border-line bg-brand px-6 py-8 text-white md:px-8">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight">{shopQuery.data.name}</h1>
@@ -141,6 +142,7 @@ export function PublicShopPage() {
             </div>
           </article>
         )}
+        {shopQuery.data ? <PublicShopProducts slug={slug} /> : null}
       </div>
     </main>
   )

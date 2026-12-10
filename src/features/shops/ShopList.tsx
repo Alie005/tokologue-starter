@@ -299,6 +299,12 @@ export function ShopList({
                   >
                     Edit active shop
                   </button>
+                  <a
+                    href={`${import.meta.env.BASE_URL}workspace/products?shopId=${activeShop.id}`}
+                    className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-canvas"
+                  >
+                    Manage products
+                  </a>
                   {activeShop.status === 'draft' ? (
                     <button
                       type="button"

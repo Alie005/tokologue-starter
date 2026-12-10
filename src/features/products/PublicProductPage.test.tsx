@@ -1,0 +1,123 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PublicProductPage } from './PublicProductPage'
+import type { PublicProduct, PublicProductImage, PublicProductVariant } from './types'
+
+const state = vi.hoisted(() => ({
+  product: null as PublicProduct | null,
+  images: [] as PublicProductImage[],
+  variants: [] as PublicProductVariant[],
+  isLoading: false,
+  isError: false,
+  error: null as unknown,
+}))
+
+vi.mock('./useProducts', () => ({
+  usePublicProduct: () => ({
+    data: state.product,
+    isLoading: state.isLoading,
+    isError: state.isError,
+    error: state.error,
+  }),
+  usePublicProductImages: () => ({ data: state.images, isError: false, error: null }),
+  usePublicProductVariants: () => ({ data: state.variants, isLoading: false, isError: false, error: null }),
+  useSignedImageUrls: (paths: string[]) => ({
+    data: Object.fromEntries(paths.map((path) => [path, `https://example.test/${path}`])),
+  }),
+}))
+
+const product: PublicProduct = {
+  id: 'product-1',
+  shopId: 'shop-1',
+  shopSlug: 'corner-shop',
+  title: 'Canvas Tote',
+  description: 'A sturdy everyday tote.',
+  priceMinor: 150000,
+  currency: 'KES',
+  publishedAt: '2026-12-01T00:00:00Z',
+  createdAt: '2026-11-30T00:00:00Z',
+  platformCategoryId: null,
+  platformCategoryName: 'Bags',
+  shopCategoryId: null,
+  shopCategoryName: 'Carry',
+}
+
+beforeEach(() => {
+  state.product = null
+  state.images = []
+  state.variants = []
+  state.isLoading = false
+  state.isError = false
+  state.error = null
+})
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/shop/corner-shop/products/product-1']}>
+      <Routes>
+        <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('PublicProductPage', () => {
+  it('renders a published product with variants and a price override', () => {
+    state.product = product
+    state.images = [
+      {
+        id: 'image-1',
+        storagePath: 'shop-1/product-1/image-1.jpg',
+        mimeType: 'image/jpeg',
+        width: 800,
+        height: 600,
+        sortOrder: 0,
+        isPrimary: true,
+        altText: null,
+      },
+    ]
+    state.variants = [
+      {
+        id: 'variant-1',
+        name: 'Large / Red',
+        sku: null,
+        attributes: { Size: 'Large', Colour: 'Red' },
+        priceMinor: 180000,
+        currency: 'KES',
+        sortOrder: 0,
+      },
+      {
+        id: 'variant-2',
+        name: 'Small / Blue',
+        sku: null,
+        attributes: { Size: 'Small', Colour: 'Blue' },
+        priceMinor: null,
+        currency: 'KES',
+        sortOrder: 1,
+      },
+    ]
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Canvas Tote' })).toBeInTheDocument()
+    expect(screen.getByText('Bags · Carry')).toBeInTheDocument()
+    expect(screen.getAllByText('KES 1,500.00')).toHaveLength(2)
+    expect(screen.getByText('Size: Large · Colour: Red')).toBeInTheDocument()
+    expect(screen.getByText('KES 1,800.00')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← Back to shop' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/shop/corner-shop'),
+    )
+  })
+
+  it('shows a not-found state when the product is unavailable', () => {
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Product not found' })).toBeInTheDocument()
+  })
+
+  it('shows a loading state', () => {
+    state.isLoading = true
+    renderPage()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading product')
+  })
+})

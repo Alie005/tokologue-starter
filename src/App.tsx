@@ -28,14 +28,17 @@ import { ShopList } from './features/shops/ShopList'
 import { SellerIdCard } from './features/shops/SellerIdCard'
 import { SellerAccountWorkspace } from './features/shops/SellerAccountWorkspace'
 import { PublicShopPage } from './features/shops/PublicShopPage'
+import { ProductCataloguePage } from './features/products/ProductCataloguePage'
+import { ProductDetailPage } from './features/products/ProductDetailPage'
+import { PublicProductPage } from './features/products/PublicProductPage'
 import { TrialSummaryCard } from './features/shops/TrialSummaryCard'
 import { ModerationPage } from './features/shops/ModerationPage'
 import { useSellerAccounts } from './features/shops/useSellerAccounts'
 
 const navigation = [
-  { label: 'Overview', icon: LayoutDashboard, active: true },
+  { label: 'Overview', icon: LayoutDashboard, active: true, href: `${import.meta.env.BASE_URL}workspace` },
   { label: 'Shops', icon: Store },
-  { label: 'Products', icon: Package },
+  { label: 'Products', icon: Package, href: `${import.meta.env.BASE_URL}workspace/products` },
   { label: 'Orders', icon: ClipboardList },
   { label: 'Inventory', icon: Boxes },
   { label: 'Customers', icon: Users },
@@ -68,10 +71,10 @@ function SellerWorkspace() {
 
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">Workspace</p>
         <nav className="space-y-1">
-          {navigation.map(({ label, icon: Icon, active }) => (
+          {navigation.map(({ label, icon: Icon, active, href }) => (
             <a
               key={label}
-              href="#"
+              href={href ?? '#'}
               aria-current={active ? 'page' : undefined}
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                 active ? 'bg-brand-soft text-brand-dark' : 'text-muted hover:bg-canvas hover:text-ink'
@@ -257,6 +260,7 @@ export default function App() {
 
   return (
     <Routes>
+      <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
       <Route path="/shop/:slug" element={<PublicShopPage />} />
       <Route element={<AuthRoute />}>
         <Route path="/auth" element={<AuthScreen />} />
@@ -270,6 +274,8 @@ export default function App() {
             </SellerAccountWorkspace>
           }
         />
+        <Route path="/workspace/products" element={<ProductCataloguePage />} />
+        <Route path="/workspace/products/:productId" element={<ProductDetailPage />} />
         <Route path="/workspace/moderation" element={<ModerationPage />} />
       </Route>
       <Route path="/" element={<IndexRedirect />} />

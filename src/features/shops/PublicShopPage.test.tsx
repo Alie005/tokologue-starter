@@ -22,6 +22,20 @@ vi.mock('./useShops', () => ({
   usePublicShop: (slug: string) => usePublicShop(slug),
 }))
 
+vi.mock('../products/useProducts', () => ({
+  usePublicCatalogue: () => ({
+    data: { products: [], totalCount: 0 },
+    isLoading: false,
+    isError: false,
+    error: null,
+  }),
+  useSignedImageUrls: () => ({ data: {} }),
+}))
+
+vi.mock('../products/useCategories', () => ({
+  usePlatformCategories: () => ({ data: [] }),
+}))
+
 beforeEach(() => {
   shopState.data = null
   shopState.isLoading = false

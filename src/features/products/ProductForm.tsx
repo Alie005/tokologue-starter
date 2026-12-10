@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { kesInputValue, parseKesToMinor } from './money'
 import type { PlatformCategory, ProductRecord, ShopCategory } from './types'
@@ -20,6 +20,7 @@ interface ProductFormProps {
   error: string | null
   onSubmit: (values: ProductFormValues) => void
   onCancel?: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 export function ProductForm({
@@ -31,6 +32,7 @@ export function ProductForm({
   error,
   onSubmit,
   onCancel,
+  onDirtyChange,
 }: ProductFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -38,6 +40,18 @@ export function ProductForm({
   const [platformCategoryId, setPlatformCategoryId] = useState(initial?.platformCategoryId ?? '')
   const [shopCategoryId, setShopCategoryId] = useState(initial?.shopCategoryId ?? '')
   const [localError, setLocalError] = useState<string | null>(null)
+
+  const isDirty =
+    title !== (initial?.title ?? '') ||
+    description !== (initial?.description ?? '') ||
+    price !== kesInputValue(initial?.priceMinor) ||
+    platformCategoryId !== (initial?.platformCategoryId ?? '') ||
+    shopCategoryId !== (initial?.shopCategoryId ?? '')
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDirty])
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()

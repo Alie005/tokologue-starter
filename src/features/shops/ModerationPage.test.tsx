@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
@@ -52,9 +53,11 @@ function renderPage(user = moderator) {
     signOut: vi.fn(),
   }
   return render(
-    <AuthContext.Provider value={authValue}>
-      <ModerationPage />
-    </AuthContext.Provider>,
+    <MemoryRouter>
+      <AuthContext.Provider value={authValue}>
+        <ModerationPage />
+      </AuthContext.Provider>
+    </MemoryRouter>,
   )
 }
 
@@ -92,11 +95,11 @@ describe('ModerationPage', () => {
     renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Suspend shop' }))
-    expect(screen.getByRole('group', { name: 'Confirm moderation action' })).toHaveTextContent(
-      'Confirm suspension for Corner Shop?',
+    expect(screen.getByRole('dialog', { name: /Suspend Corner Shop/ })).toHaveTextContent(
+      'Suspend Corner Shop?',
     )
     await user.type(screen.getByLabelText('Moderation reason (optional)'), 'Policy review')
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm suspension' }))
 
     expect(moderateState.mutateAsync).toHaveBeenCalledWith({
       shopId: 'shop-1',
@@ -113,10 +116,10 @@ describe('ModerationPage', () => {
     renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Restore prior status' }))
-    expect(screen.getByRole('group', { name: 'Confirm moderation action' })).toHaveTextContent(
-      'Confirm restoration for Corner Shop?',
+    expect(screen.getByRole('dialog', { name: /Restore Corner Shop/ })).toHaveTextContent(
+      'Restore Corner Shop?',
     )
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm restoration' }))
 
     expect(moderateState.mutateAsync).toHaveBeenCalledWith({
       shopId: 'shop-1',
@@ -131,7 +134,7 @@ describe('ModerationPage', () => {
     renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Suspend shop' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm suspension' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Moderator authorization failed.')
     expect(screen.queryByText('Shop suspended.')).not.toBeInTheDocument()

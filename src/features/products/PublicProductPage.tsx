@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { ImageOff } from 'lucide-react'
 import { errorClasses } from '../auth/styles'
+import { ShopContactLinks } from '../shops/ShopContactLinks'
+import { usePublicShop } from '../shops/useShops'
 import { formatKes } from './money'
 import { getProductErrorMessage } from './productErrors'
 import {
+  usePublicCatalogue,
   usePublicProduct,
   usePublicProductImages,
   usePublicProductVariants,
@@ -16,160 +19,237 @@ export function PublicProductPage() {
   const productQuery = usePublicProduct(slug, productId)
   const imagesQuery = usePublicProductImages(slug, productId)
   const variantsQuery = usePublicProductVariants(slug, productId)
+  const shopQuery = usePublicShop(slug)
   const product = productQuery.data ?? null
   const images = imagesQuery.data ?? []
   const variants = variantsQuery.data ?? []
   const imageUrlsQuery = useSignedImageUrls(images.map((image) => image.storagePath))
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
 
-  const shopHref = `${import.meta.env.BASE_URL}shop/${slug}`
+  const moreQuery = usePublicCatalogue(slug, { page: 0, pageSize: 5 })
+  const moreProducts = (moreQuery.data?.products ?? []).filter((item) => item.id !== productId).slice(0, 4)
+  const moreImageUrlsQuery = useSignedImageUrls(
+    moreProducts.map((item) => item.primaryImagePath ?? '').filter(Boolean),
+  )
+
   const selectedImage =
     images.find((image) => image.id === selectedImageId) ??
     images.find((image) => image.isPrimary) ??
     images[0] ??
     null
 
+  const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? null
+  const effectivePriceMinor = selectedVariant?.priceMinor ?? product?.priceMinor ?? 0
+
   if (productQuery.isLoading) {
     return (
-      <main className="min-h-screen bg-canvas px-5 py-10 text-ink">
-        <p className="mx-auto max-w-3xl text-sm text-muted" role="status">Loading product…</p>
-      </main>
+      <div role="status" aria-label="Loading product">
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="aspect-[4/3] animate-tk-pulse rounded-2xl bg-line" aria-hidden="true" />
+          <div className="space-y-3" aria-hidden="true">
+            <div className="h-8 w-2/3 animate-tk-pulse rounded-lg bg-line" />
+            <div className="h-5 w-1/3 animate-tk-pulse rounded-lg bg-line" />
+            <div className="h-24 animate-tk-pulse rounded-lg bg-line" />
+          </div>
+        </div>
+        <span className="sr-only">Loading product…</span>
+      </div>
     )
   }
 
   if (productQuery.isError) {
     return (
-      <main className="min-h-screen bg-canvas px-5 py-10 text-ink">
-        <div className="mx-auto max-w-3xl">
-          <a href={shopHref} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</a>
-          <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
-            <h1 className="text-xl font-semibold">Product unavailable</h1>
-            <p className="mt-2 text-sm text-muted">This product could not be loaded. Please try again.</p>
-            <p className={`${errorClasses} mt-4`}>{getProductErrorMessage(productQuery.error)}</p>
-          </section>
-        </div>
-      </main>
+      <div className="mx-auto max-w-3xl">
+        <Link to={`/shop/${slug}`} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</Link>
+        <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
+          <h1 className="text-xl font-semibold">Product unavailable</h1>
+          <p className="mt-2 text-sm text-muted">This product could not be loaded right now.</p>
+          <p className={`${errorClasses} mt-4`}>{getProductErrorMessage(productQuery.error)}</p>
+          <button
+            type="button"
+            onClick={() => void productQuery.refetch()}
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+          >
+            Try again
+          </button>
+        </section>
+      </div>
     )
   }
 
   if (!product) {
     return (
-      <main className="min-h-screen bg-canvas px-5 py-10 text-ink">
-        <div className="mx-auto max-w-3xl">
-          <a href={shopHref} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</a>
-          <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
-            <h1 className="text-xl font-semibold">Product not found</h1>
-            <p className="mt-2 text-sm text-muted">
-              This product is unavailable, or it is no longer published by this shop.
-            </p>
-          </section>
-        </div>
-      </main>
+      <div className="mx-auto max-w-3xl">
+        <Link to={`/shop/${slug}`} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</Link>
+        <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
+          <h1 className="text-xl font-semibold">Product not found</h1>
+          <p className="mt-2 text-sm text-muted">This product isn’t available right now.</p>
+        </section>
+      </div>
     )
   }
 
   const categories = [product.platformCategoryName, product.shopCategoryName].filter(Boolean)
+  const shop = shopQuery.data ?? null
 
   return (
-    <main className="min-h-screen bg-canvas px-5 py-8 text-ink md:px-9">
-      <div className="mx-auto max-w-5xl">
-        <a href={shopHref} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</a>
+    <div className="mx-auto max-w-5xl">
+      <Link to={`/shop/${slug}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline">
+        ← Back to shop
+      </Link>
 
-        <div className="mt-4 grid gap-6 md:grid-cols-2">
-          <section aria-label="Product images">
-            <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
-              {selectedImage && imageUrlsQuery.data?.[selectedImage.storagePath] ? (
-                <img
-                  src={imageUrlsQuery.data[selectedImage.storagePath]}
-                  alt={selectedImage.altText ?? product.title}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
-                  <ImageOff size={32} aria-hidden="true" />
-                  <span className="text-sm">No photo available</span>
-                </div>
-              )}
+      <div className="mt-2 grid gap-6 md:grid-cols-2">
+        <section aria-label="Product images">
+          <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
+            {selectedImage && imageUrlsQuery.data?.[selectedImage.storagePath] ? (
+              <img
+                src={imageUrlsQuery.data[selectedImage.storagePath]}
+                alt={selectedImage.altText ?? product.title}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
+                <ImageOff size={32} aria-hidden="true" />
+                <span className="text-sm">No photo available</span>
+              </div>
+            )}
+          </div>
+          {images.length > 1 ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {images.map((image) => {
+                const url = imageUrlsQuery.data?.[image.storagePath]
+                const isSelected = selectedImage?.id === image.id
+                return (
+                  <button
+                    key={image.id}
+                    type="button"
+                    onClick={() => setSelectedImageId(image.id)}
+                    aria-pressed={isSelected}
+                    aria-label={`View image ${images.indexOf(image) + 1}`}
+                    className={`h-16 w-20 overflow-hidden rounded-xl border-2 bg-white ${isSelected ? 'border-brand' : 'border-line hover:border-brand/50'}`}
+                  >
+                    {url ? (
+                      <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-muted"><ImageOff size={16} aria-hidden="true" /></span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
-            {images.length > 1 ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {images.map((image) => {
-                  const url = imageUrlsQuery.data?.[image.storagePath]
-                  const isSelected = selectedImage?.id === image.id
+          ) : null}
+          {imagesQuery.isError ? (
+            <p role="alert" className={`${errorClasses} mt-3`}>
+              {getProductErrorMessage(imagesQuery.error, 'Product photos could not be loaded.')}
+            </p>
+          ) : null}
+        </section>
+
+        <section className="rounded-2xl border border-line bg-white p-6 shadow-soft md:p-7" aria-labelledby="product-title">
+          {categories.length > 0 ? (
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-dark">
+              {categories.join(' · ')}
+            </p>
+          ) : null}
+          <h1 id="product-title" className="mt-2 text-3xl font-semibold tracking-tight">{product.title}</h1>
+          <p className="mt-3 text-xl font-semibold text-ink" aria-live="polite">
+            {formatKes(effectivePriceMinor)}
+            {selectedVariant && selectedVariant.priceMinor === null ? (
+              <span className="ml-2 text-xs font-normal text-muted">(product price)</span>
+            ) : null}
+          </p>
+          {product.description ? (
+            <p className="mt-4 whitespace-pre-line text-sm leading-6 text-muted">{product.description}</p>
+          ) : null}
+
+          {variantsQuery.isLoading ? (
+            <p className="mt-6 text-sm text-muted" role="status">Loading options…</p>
+          ) : variantsQuery.isError ? (
+            <p role="alert" className={`${errorClasses} mt-6`}>
+              {getProductErrorMessage(variantsQuery.error, 'Product options could not be loaded.')}
+            </p>
+          ) : variants.length > 0 ? (
+            <fieldset className="mt-6">
+              <legend className="text-sm font-semibold text-ink">Options</legend>
+              <div className="mt-2 space-y-2">
+                {variants.map((variant) => {
+                  const isSelected = selectedVariantId === variant.id
+                  const variantPrice = variant.priceMinor ?? product.priceMinor
                   return (
-                    <button
-                      key={image.id}
-                      type="button"
-                      onClick={() => setSelectedImageId(image.id)}
-                      aria-pressed={isSelected}
-                      aria-label={`View image ${images.indexOf(image) + 1}`}
-                      className={`h-16 w-20 overflow-hidden rounded-xl border-2 bg-white ${isSelected ? 'border-brand' : 'border-line hover:border-brand/50'}`}
+                    <label
+                      key={variant.id}
+                      className={`flex min-h-11 cursor-pointer items-start justify-between gap-3 rounded-xl border px-4 py-3 transition ${
+                        isSelected ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'
+                      }`}
                     >
-                      {url ? (
-                        <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
-                      ) : (
-                        <span className="flex h-full items-center justify-center text-muted"><ImageOff size={16} /></span>
-                      )}
-                    </button>
+                      <span className="flex min-w-0 items-start gap-3">
+                        <input
+                          type="radio"
+                          name="product-variant"
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
+                          checked={isSelected}
+                          onChange={() => setSelectedVariantId(variant.id)}
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium text-ink">{variant.name}</span>
+                          <span className="block text-xs text-muted">
+                            {Object.entries(variant.attributes).map(([key, value]) => `${key}: ${value}`).join(' · ')}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold text-ink">{formatKes(variantPrice)}</span>
+                    </label>
                   )
                 })}
               </div>
-            ) : null}
-            {imagesQuery.isError ? (
-              <p role="alert" className={`${errorClasses} mt-3`}>
-                {getProductErrorMessage(imagesQuery.error, 'Product photos could not be loaded.')}
-              </p>
-            ) : null}
-          </section>
+            </fieldset>
+          ) : null}
 
-          <section className="rounded-2xl border border-line bg-white p-6 shadow-soft md:p-7" aria-labelledby="product-title">
-            {categories.length > 0 ? (
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-dark">
-                {categories.join(' · ')}
-              </p>
-            ) : null}
-            <h1 id="product-title" className="mt-2 text-3xl font-semibold tracking-tight">{product.title}</h1>
-            <p className="mt-3 text-xl font-semibold text-ink">{formatKes(product.priceMinor)}</p>
-            {product.description ? (
-              <p className="mt-4 whitespace-pre-line text-sm leading-6 text-muted">{product.description}</p>
-            ) : (
-              <p className="mt-4 text-sm text-muted">No description has been added for this product.</p>
-            )}
-
-            {variantsQuery.isLoading ? (
-              <p className="mt-6 text-sm text-muted" role="status">Loading options…</p>
-            ) : variantsQuery.isError ? (
-              <p role="alert" className={`${errorClasses} mt-6`}>
-                {getProductErrorMessage(variantsQuery.error, 'Product options could not be loaded.')}
-              </p>
-            ) : variants.length > 0 ? (
-              <div className="mt-6">
-                <h2 className="text-sm font-semibold">Options</h2>
-                <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
-                  {variants.map((variant) => (
-                    <li key={variant.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                      <div>
-                        <p className="text-sm font-medium text-ink">{variant.name}</p>
-                        <p className="text-xs text-muted">
-                          {Object.entries(variant.attributes).map(([key, value]) => `${key}: ${value}`).join(' · ')}
-                        </p>
-                      </div>
-                      <p className="shrink-0 text-sm font-semibold text-ink">
-                        {variant.priceMinor !== null ? formatKes(variant.priceMinor) : formatKes(product.priceMinor)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            <p className="mt-6 border-t border-line pt-4 text-xs leading-5 text-muted">
-              To buy, contact this shop through the contact links on its shop page. Tokologue does not take
-              payment or arrange delivery.
-            </p>
-          </section>
-        </div>
+          <p className="mt-6 border-t border-line pt-4 text-xs leading-5 text-muted">
+            To buy, contact this shop using the contact links. Tokologue does not take
+            payment or arrange delivery.
+          </p>
+        </section>
       </div>
-    </main>
+
+      {shop ? (
+        <div className="mt-6 rounded-2xl border border-line bg-white p-6 shadow-soft">
+          <ShopContactLinks shop={shop} />
+        </div>
+      ) : null}
+
+      {moreProducts.length > 0 ? (
+        <section className="mt-8" aria-labelledby="more-from-shop-heading">
+          <h2 id="more-from-shop-heading" className="text-lg font-semibold text-ink">More from this shop</h2>
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {moreProducts.map((item) => {
+              const url = item.primaryImagePath ? moreImageUrlsQuery.data?.[item.primaryImagePath] : undefined
+              return (
+                <li key={item.id}>
+                  <Link to={`/shop/${slug}/products/${item.id}`} className="group block overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
+                    <div className="aspect-[4/3] bg-canvas">
+                      {url ? (
+                        <img src={url} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-muted"><ImageOff size={22} aria-hidden="true" /></div>
+                      )}
+                    </div>
+                    <div className="p-3">
+                      <p className="truncate font-medium text-ink group-hover:text-brand-dark">{item.title}</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {item.minVariantPriceMinor !== null && item.minVariantPriceMinor !== undefined
+                          ? `From ${formatKes(item.minVariantPriceMinor)}`
+                          : formatKes(item.priceMinor)}
+                      </p>
+                    </div>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </div>
   )
 }

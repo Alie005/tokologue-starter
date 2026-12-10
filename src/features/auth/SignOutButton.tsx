@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button } from '../../components/ui/Button'
 import { useAuth } from './auth-context'
 import { errorClasses } from './styles'
 
@@ -28,14 +29,9 @@ export function SignOutButton() {
 
   return (
     <div className="flex flex-col items-end">
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={busy}
-        className="rounded-xl border border-line px-3 py-2 text-sm font-medium text-muted transition hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {busy ? 'Signing out…' : 'Sign out'}
-      </button>
+      <Button variant="secondary" onClick={handleClick} isPending={busy} pendingLabel="Signing out…">
+        Sign out
+      </Button>
       {error ? <p className={errorClasses}>{error.message}</p> : null}
     </div>
   )

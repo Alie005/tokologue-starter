@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { StatusBadge } from '../../components/ui/StatusBadge'
+import { SkeletonRow } from '../../components/feedback/Skeleton'
 import { useAuth } from '../auth/auth-context'
 import { errorClasses } from '../auth/styles'
 import { useModerateShop, useModerationShops } from './useShops'
@@ -14,8 +18,11 @@ export function ModerationPage() {
   const [pendingAction, setPendingAction] = useState<{ shopId: string; action: 'suspend' | 'restore' } | null>(null)
 
   if (!isModerator) {
-    return <main className="mx-auto max-w-3xl p-8"><p role="alert" className={errorClasses}>Platform moderator access is required.</p></main>
+    return <div className="mx-auto w-full max-w-5xl"><p role="alert" className={errorClasses}>Platform moderator access is required.</p></div>
   }
+
+  const pendingShopName =
+    shops.data?.find((shop) => shop.id === pendingAction?.shopId)?.name ?? 'this shop'
 
   const runAction = async (shopId: string, action: 'suspend' | 'restore') => {
     setActionError(null)
@@ -31,13 +38,8 @@ export function ModerationPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-8">
-      <a
-        className="text-sm font-medium text-brand-dark underline"
-        href={`${import.meta.env.BASE_URL}workspace`}
-      >
-        Back to seller workspace
-      </a>
+    <div className="mx-auto w-full max-w-5xl">
+      <Breadcrumbs items={[{ label: 'Home', href: '/workspace' }, { label: 'Shop moderation' }]} />
       <h1 className="mt-4 text-2xl font-semibold text-ink">Shop moderation</h1>
       <p className="mt-2 text-sm text-muted">
         Platform-only controls. Suspension hides a shop publicly and records its previous lifecycle
@@ -54,9 +56,13 @@ export function ModerationPage() {
         disabled={moderate.isPending}
       />
 
-      {shops.isLoading ? <p role="status" className="mt-4 text-sm text-muted">Loading shops…</p> : null}
+      {shops.isLoading ? (
+        <div role="status" aria-label="Loading shops" className="mt-4 space-y-3">
+          <SkeletonRow />
+          <SkeletonRow />
+        </div>
+      ) : null}
       {shops.isError ? <p role="alert" className={`mt-4 ${errorClasses}`}>{shops.error.message}</p> : null}
-      {actionError ? <p role="alert" className={`mt-4 ${errorClasses}`}>{actionError}</p> : null}
       {notice ? <p role="status" className="mt-4 text-sm text-green-700">{notice}</p> : null}
       {shops.isSuccess && shops.data.length === 0 ? (
         <p className="mt-4 rounded-xl bg-canvas p-4 text-sm text-muted">No shops require moderation.</p>
@@ -66,9 +72,12 @@ export function ModerationPage() {
           {shops.data.map((shop) => (
             <li key={shop.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="font-semibold text-ink">{shop.name}</p>
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                  {shop.name}
+                  <StatusBadge kind="shop" status={shop.status} />
+                </p>
                 <p className="mt-1 text-xs text-muted">
-                  {shop.slug} · {shop.status}
+                  {shop.slug}
                   {shop.deleted_at ? ` · Deleted ${new Date(shop.deleted_at).toLocaleString()}` : ''}
                 </p>
               </div>
@@ -91,35 +100,37 @@ export function ModerationPage() {
                   Suspend shop
                 </button>
               ) : <span className="text-xs text-muted">Deletion is permanent</span>}
-              {pendingAction?.shopId === shop.id ? (
-                <div role="group" aria-label="Confirm moderation action" className="basis-full rounded-xl bg-canvas p-3">
-                  <p className="text-sm text-muted">
-                    Confirm {pendingAction.action === 'suspend' ? 'suspension' : 'restoration'} for {shop.name}?
-                  </p>
-                  <div className="mt-2 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void runAction(pendingAction.shopId, pendingAction.action)}
-                      disabled={moderate.isPending}
-                      className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
-                    >
-                      {moderate.isPending ? 'Saving…' : 'Confirm'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingAction(null)}
-                      disabled={moderate.isPending}
-                      className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink disabled:opacity-60"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : null}
             </li>
           ))}
         </ul>
       ) : null}
-    </main>
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        title={
+          pendingAction?.action === 'suspend'
+            ? `Suspend ${pendingShopName}?`
+            : `Restore ${pendingShopName}?`
+        }
+        description={
+          pendingAction?.action === 'suspend'
+            ? 'Suspension hides this shop publicly and records its prior status.'
+            : 'This shop returns to the status it had before suspension.'
+        }
+        confirmLabel={pendingAction?.action === 'suspend' ? 'Confirm suspension' : 'Confirm restoration'}
+        variant={pendingAction?.action === 'suspend' ? 'danger' : 'primary'}
+        isPending={moderate.isPending}
+        error={actionError}
+        onConfirm={() => {
+          if (pendingAction) void runAction(pendingAction.shopId, pendingAction.action)
+        }}
+        onCancel={() => {
+          if (!moderate.isPending) {
+            setPendingAction(null)
+            setActionError(null)
+          }
+        }}
+      />
+    </div>
   )
 }

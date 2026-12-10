@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PublicShopProducts } from './PublicShopProducts'
 import type { ProductListResult } from './types'
@@ -35,7 +36,7 @@ beforeEach(() => {
 
 describe('PublicShopProducts', () => {
   it('shows an empty state for a shop with no published products', () => {
-    render(<PublicShopProducts slug="corner-shop" />)
+    render(<MemoryRouter><PublicShopProducts slug="corner-shop" /></MemoryRouter>)
     expect(screen.getByText('This shop has no published products yet.')).toBeInTheDocument()
   })
 
@@ -67,7 +68,7 @@ describe('PublicShopProducts', () => {
         },
       ],
     }
-    render(<PublicShopProducts slug="corner-shop" />)
+    render(<MemoryRouter><PublicShopProducts slug="corner-shop" /></MemoryRouter>)
 
     const link = screen.getByRole('link', { name: /Canvas Tote/ })
     expect(link).toHaveAttribute(

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ImageOff, LayoutGrid, LayoutList, Search } from 'lucide-react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { catalogueSortOptions } from './catalogue'
@@ -33,8 +34,6 @@ export function PublicShopProducts({ slug }: { slug: string }) {
   )
 
   const resetPage = () => setPage(0)
-  const productHref = (productId: string) =>
-    `${import.meta.env.BASE_URL}shop/${slug}/products/${productId}`
 
   const displayPrice = (priceMinor: number, minVariantPriceMinor: number | null) =>
     minVariantPriceMinor !== null && minVariantPriceMinor < priceMinor
@@ -125,7 +124,17 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           {getProductErrorMessage(catalogueQuery.error, 'Products could not be loaded.')}
         </p>
       ) : catalogueQuery.isLoading ? (
-        <p className="mt-4 rounded-xl bg-canvas px-4 py-6 text-sm text-muted" role="status">Loading products…</p>
+        <div role="status" aria-label="Loading products" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} aria-hidden="true" className="overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
+              <div className="aspect-[4/3] animate-tk-pulse bg-line" />
+              <div className="space-y-2 p-4">
+                <div className="h-4 w-2/3 animate-tk-pulse rounded bg-line" />
+                <div className="h-3 w-1/3 animate-tk-pulse rounded bg-line" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : products.length === 0 ? (
         <p className="mt-4 rounded-xl bg-canvas px-4 py-6 text-sm text-muted">
           {search.trim() || platformCategoryId
@@ -133,14 +142,14 @@ export function PublicShopProducts({ slug }: { slug: string }) {
             : 'This shop has no published products yet.'}
         </p>
       ) : view === 'grid' ? (
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           {products.map((product) => {
             const imageUrl = product.primaryImagePath
               ? imageUrlsQuery.data?.[product.primaryImagePath]
               : undefined
             return (
               <li key={product.id}>
-                <a href={productHref(product.id)} className="group block overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
+                <Link to={`/shop/${slug}/products/${product.id}`} className="group block overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
                   <div className="aspect-[4/3] bg-canvas">
                     {imageUrl ? (
                       <img src={imageUrl} alt={product.title} className="h-full w-full object-cover" loading="lazy" />
@@ -158,7 +167,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
                       {product.variantCount > 0 ? ' · Options available' : ''}
                     </p>
                   </div>
-                </a>
+                </Link>
               </li>
             )
           })}
@@ -171,7 +180,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
               : undefined
             return (
               <li key={product.id}>
-                <a href={productHref(product.id)} className="group flex items-center gap-4 p-4">
+                <Link to={`/shop/${slug}/products/${product.id}`} className="group flex items-center gap-4 p-4">
                   <span className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-canvas">
                     {imageUrl ? (
                       <img src={imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -189,7 +198,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
                   <span className="shrink-0 text-sm font-semibold text-ink">
                     {displayPrice(product.priceMinor, product.minVariantPriceMinor)}
                   </span>
-                </a>
+                </Link>
               </li>
             )
           })}

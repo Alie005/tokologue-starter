@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,9 +23,14 @@ vi.mock('./useProducts', () => ({
   }),
   usePublicProductImages: () => ({ data: state.images, isError: false, error: null }),
   usePublicProductVariants: () => ({ data: state.variants, isLoading: false, isError: false, error: null }),
+  usePublicCatalogue: () => ({ data: { products: [], totalCount: 0 }, isLoading: false, isError: false, error: null }),
   useSignedImageUrls: (paths: string[]) => ({
     data: Object.fromEntries(paths.map((path) => [path, `https://example.test/${path}`])),
   }),
+}))
+
+vi.mock('../shops/useShops', () => ({
+  usePublicShop: () => ({ data: null, isLoading: false, isError: false, refetch: vi.fn() }),
 }))
 
 const product: PublicProduct = {
@@ -53,12 +59,15 @@ beforeEach(() => {
 })
 
 function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <MemoryRouter initialEntries={['/shop/corner-shop/products/product-1']}>
-      <Routes>
-        <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/shop/corner-shop/products/product-1']}>
+        <Routes>
+          <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 

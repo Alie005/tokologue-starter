@@ -3,8 +3,8 @@ import { useParams } from 'react-router-dom'
 import { Check, Copy, Share2 } from 'lucide-react'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { PublicShopProducts } from '../products/PublicShopProducts'
+import { ShopContactLinks } from './ShopContactLinks'
 import { usePublicShop } from './useShops'
-import { getSocialLinkHref, socialLinkFields } from './socialLinks'
 
 export function PublicShopPage() {
   const { slug = '' } = useParams()
@@ -12,14 +12,7 @@ export function PublicShopPage() {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const publicUrl = slug ? buildPublicShopUrl(slug) : ''
   const canShare = 'share' in navigator && typeof navigator.share === 'function'
-  const publicShop = shopQuery.data
-  const socialLinks = publicShop
-    ? socialLinkFields.flatMap(({ key, label }) => {
-        const value = publicShop.socialLinks[key]
-        const href = typeof value === 'string' ? getSocialLinkHref(key, value) : null
-        return href ? [{ key, label, href }] : []
-      })
-    : []
+  const shop = shopQuery.data ?? null
 
   async function copyUrl() {
     try {
@@ -47,103 +40,98 @@ export function PublicShopPage() {
     }
   }
 
-  return (
-    <main className="min-h-screen bg-canvas px-5 py-10 text-ink">
-      <div className="mx-auto max-w-6xl">
-        {shopQuery.isLoading ? (
-          <section className="rounded-2xl border border-line bg-white p-6 shadow-soft" role="status">
-            Loading shop…
-          </section>
-        ) : shopQuery.isError ? (
-          <section className="rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
-            <h1 className="text-xl font-semibold">Shop unavailable</h1>
-            <p className="mt-2 text-sm text-muted">
-              The shop could not be loaded. Please try again.
-            </p>
-          </section>
-        ) : !shopQuery.data ? (
-          <section className="rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
-            <h1 className="text-xl font-semibold">Shop not found</h1>
-            <p className="mt-2 text-sm text-muted">
-              This shop is unpublished, unavailable, or does not exist.
-            </p>
-          </section>
-        ) : (
-          <article className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
-            <div className="border-b border-line bg-brand px-6 py-8 text-white md:px-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight">{shopQuery.data.name}</h1>
-            </div>
-            <div className="p-6 md:p-8">
-              {shopQuery.data.description ? (
-                <p className="whitespace-pre-line text-sm leading-6 text-muted">
-                  {shopQuery.data.description}
-                </p>
-              ) : (
-                <p className="text-sm text-muted">No shop description has been added.</p>
-              )}
-
-              {socialLinks.length > 0 ? (
-                <div className="mt-6">
-                  <h2 className="mb-3 text-sm font-semibold">Find this shop</h2>
-                  <div className="flex flex-wrap gap-2">
-                    {socialLinks.map(({ key, label, href }) => (
-                      <a
-                        key={key}
-                        href={href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-xl border border-line px-3 py-2 text-sm font-medium text-brand-dark hover:bg-canvas"
-                      >
-                        {label}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="mt-8 rounded-xl bg-canvas p-4">
-                <p className="mb-2 text-xs font-medium text-muted">Public shop URL</p>
-                <input
-                  aria-label="Public shop URL"
-                  readOnly
-                  value={publicUrl}
-                  className="w-full rounded-lg border border-line bg-white px-3 py-2 text-xs text-ink"
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={copyUrl}
-                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-white/70"
-                  >
-                    {copyStatus === 'copied' ? <Check size={16} /> : <Copy size={16} />}
-                    Copy URL
-                  </button>
-                  {canShare ? (
-                    <button
-                      type="button"
-                      onClick={shareUrl}
-                      className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-white/70"
-                    >
-                      <Share2 size={16} /> Share
-                    </button>
-                  ) : null}
-                </div>
-                {copyStatus === 'copied' ? (
-                  <p role="status" className="mt-2 text-xs font-medium text-green-700">Shop URL copied.</p>
-                ) : null}
-                {copyStatus === 'error' ? (
-                  <p role="alert" className="mt-2 text-xs text-red-700">
-                    Copy or share is unavailable. Select the URL above to copy it manually.
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          </article>
-        )}
-        {shopQuery.data ? <PublicShopProducts slug={slug} /> : null}
+  if (shopQuery.isLoading) {
+    return (
+      <div role="status" aria-label="Loading shop">
+        <div className="h-28 animate-tk-pulse rounded-2xl bg-line" aria-hidden="true" />
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3" aria-hidden="true">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="aspect-[4/3] animate-tk-pulse rounded-2xl bg-line" />
+          ))}
+        </div>
+        <span className="sr-only">Loading shop…</span>
       </div>
-    </main>
+    )
+  }
+
+  if (shopQuery.isError) {
+    return (
+      <section className="rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
+        <h1 className="text-xl font-semibold">Shop unavailable</h1>
+        <p className="mt-2 text-sm text-muted">This shop could not be loaded right now.</p>
+        <button
+          type="button"
+          onClick={() => void shopQuery.refetch()}
+          className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+        >
+          Try again
+        </button>
+      </section>
+    )
+  }
+
+  if (!shop) {
+    return (
+      <section className="rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
+        <h1 className="text-xl font-semibold">Shop not found</h1>
+        <p className="mt-2 text-sm text-muted">This shop isn’t available right now.</p>
+      </section>
+    )
+  }
+
+  return (
+    <div>
+      <header className="overflow-hidden rounded-2xl border border-line bg-brand px-6 py-8 text-white shadow-soft md:px-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">{shop.name}</h1>
+        {shop.description ? (
+          <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-white/85">{shop.description}</p>
+        ) : null}
+      </header>
+
+      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <ShopContactLinks shop={shop} />
+        <div className="shrink-0">
+          <label className="sr-only" htmlFor="public-shop-url">Public shop URL</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              id="public-shop-url"
+              aria-label="Public shop URL"
+              readOnly
+              value={publicUrl}
+              onFocus={(event) => event.currentTarget.select()}
+              className="w-full min-w-52 rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink sm:w-64 sm:text-xs"
+            />
+            <button
+              type="button"
+              onClick={copyUrl}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+            >
+              {copyStatus === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+              Copy URL
+            </button>
+            {canShare ? (
+              <button
+                type="button"
+                onClick={shareUrl}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+              >
+                <Share2 size={16} aria-hidden="true" /> Share
+              </button>
+            ) : null}
+          </div>
+          {copyStatus === 'copied' ? (
+            <p role="status" className="mt-2 text-xs font-medium text-green-700">Shop URL copied.</p>
+          ) : null}
+          {copyStatus === 'error' ? (
+            <p role="alert" className="mt-2 text-xs text-red-700">
+              Copy or share is unavailable. Select the URL above to copy it manually.
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <PublicShopProducts slug={slug} />
+    </div>
   )
 }

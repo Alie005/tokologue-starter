@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
-import { SellerAccountWorkspace } from './SellerAccountWorkspace'
+import { SellerAccountGate } from './SellerAccountGate'
 
 const { state, signOut } = vi.hoisted(() => ({
   state: { current: {} as Record<string, unknown> },
@@ -18,7 +18,7 @@ const dashboard = <div>dashboard content</div>
 
 const authValue: AuthContextValue = {
   session: null,
-  user: { id: 'user-1' } as unknown as AuthContextValue['user'],
+  user: { id: 'user-1', email: 'seller@example.com' } as unknown as AuthContextValue['user'],
   status: 'signed-in',
   isLoading: false,
   error: null,
@@ -27,34 +27,34 @@ const authValue: AuthContextValue = {
   signOut,
 }
 
-function renderWorkspace(children: ReactNode = dashboard) {
+function renderGate(children: ReactNode = dashboard) {
   return render(
     <AuthContext.Provider value={authValue}>
-      <SellerAccountWorkspace>{children}</SellerAccountWorkspace>
+      <SellerAccountGate>{children}</SellerAccountGate>
     </AuthContext.Provider>,
   )
 }
 
-describe('SellerAccountWorkspace', () => {
+describe('SellerAccountGate', () => {
   it('shows loading with sign-out while accounts load', () => {
     state.current = { isLoading: true }
-    renderWorkspace()
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    renderGate()
+    expect(screen.getByText('Loading Tokologue…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(screen.queryByText('dashboard content')).not.toBeInTheDocument()
   })
 
   it('shows onboarding with sign-out when the user has no account', () => {
     state.current = { isLoading: false, isError: false, data: [] }
-    renderWorkspace()
+    renderGate()
     expect(screen.getByText('Create your seller account')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(screen.queryByText('dashboard content')).not.toBeInTheDocument()
   })
 
-  it('renders the dashboard (with its own sign-out) when an account exists', () => {
+  it('renders children when an account exists', () => {
     state.current = { isLoading: false, isError: false, data: [{ id: 'acc-1' }] }
-    renderWorkspace()
+    renderGate()
     expect(screen.getByText('dashboard content')).toBeInTheDocument()
     expect(screen.queryByText('Create your seller account')).not.toBeInTheDocument()
   })
@@ -69,28 +69,28 @@ describe('SellerAccountWorkspace', () => {
       refetch,
       isFetching: false,
     }
-    renderWorkspace()
+    renderGate()
 
-    expect(screen.getByText('boom')).toBeInTheDocument()
+    expect(screen.getByText("Couldn't load your seller account")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(refetch).toHaveBeenCalled()
   })
 
   it('invokes sign-out from the recovery screen', async () => {
     const user = userEvent.setup()
     state.current = { isLoading: false, isError: false, data: [] }
-    renderWorkspace()
+    renderGate()
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(signOut).toHaveBeenCalled()
   })
 
-  it('shows the dashboard after successful recovery', () => {
+  it('shows children after successful recovery', () => {
     state.current = { isLoading: false, isError: false, data: [] }
     const { rerender } = render(
       <AuthContext.Provider value={authValue}>
-        <SellerAccountWorkspace>{dashboard}</SellerAccountWorkspace>
+        <SellerAccountGate>{dashboard}</SellerAccountGate>
       </AuthContext.Provider>,
     )
     expect(screen.getByText('Create your seller account')).toBeInTheDocument()
@@ -98,7 +98,7 @@ describe('SellerAccountWorkspace', () => {
     state.current = { isLoading: false, isError: false, data: [{ id: 'acc-1' }] }
     rerender(
       <AuthContext.Provider value={authValue}>
-        <SellerAccountWorkspace>{dashboard}</SellerAccountWorkspace>
+        <SellerAccountGate>{dashboard}</SellerAccountGate>
       </AuthContext.Provider>,
     )
     expect(screen.getByText('dashboard content')).toBeInTheDocument()

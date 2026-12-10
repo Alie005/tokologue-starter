@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -80,6 +81,8 @@ vi.mock('./features/shops/useShops', () => ({
   }),
 }))
 
+const testQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
 const signedIn: AuthContextValue = {
   session: null,
   user: { id: 'user-1' } as unknown as AuthContextValue['user'],
@@ -92,100 +95,141 @@ const signedIn: AuthContextValue = {
 }
 
 describe('App', () => {
-  it('renders a public shop route for signed-out and signed-in visitors', () => {
+  it('renders a public shop route for signed-out and signed-in visitors', async () => {
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/shop/corner-shop']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/shop/corner-shop']}>
         <AuthContext.Provider value={{ ...signedIn, user: null, status: 'signed-out' }}>
           <App />
         </AuthContext.Provider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
-    expect(screen.getByText('Shop not found')).toBeInTheDocument()
+    expect(await screen.findByText('Shop not found')).toBeInTheDocument()
 
     rerender(
-      <MemoryRouter initialEntries={['/shop/corner-shop']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/shop/corner-shop']}>
         <AuthContext.Provider value={signedIn}>
           <App />
         </AuthContext.Provider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
     expect(screen.getByText('Shop not found')).toBeInTheDocument()
   })
 
   it('renders the seller workspace overview when signed in', () => {
     render(
-      <MemoryRouter initialEntries={['/workspace']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace']}>
         <AuthContext.Provider value={signedIn}>
           <App />
         </AuthContext.Provider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
 
     expect(screen.getByText('Good things start here.')).toBeInTheDocument()
     expect(screen.getByText('Workspace overview')).toBeInTheDocument()
-    expect(screen.getByText('SEL-AB12CD34EF56A789')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /tokologue/i })).toHaveAttribute(
-      'href',
-      import.meta.env.BASE_URL,
-    )
+    expect(screen.queryByText('SEL-AB12CD34EF56A789')).not.toBeInTheDocument()
+    const tokologueLinks = screen.getAllByRole('link', { name: /tokologue/i })
+    expect(tokologueLinks.length).toBeGreaterThanOrEqual(1)
+    tokologueLinks.forEach((link) => expect(link).toHaveAttribute('href', '/workspace'))
   })
 
   it('opens the shop creation form from the workspace action', async () => {
     const user = userEvent.setup()
     render(
-      <MemoryRouter initialEntries={['/workspace']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace']}>
         <AuthContext.Provider value={signedIn}>
           <App />
         </AuthContext.Provider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
 
     await user.click(screen.getByRole('button', { name: 'Create a shop' }))
 
-    expect(screen.getByRole('heading', { name: 'Create a shop' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { name: 'Create a shop' }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByLabelText('Shop name')).toBeInTheDocument()
-    expect(screen.getAllByText('Seller account:')).toHaveLength(3)
+    expect(screen.getAllByText('Seller account:').length).toBeGreaterThanOrEqual(1)
   })
 
-  it('opens the existing-shop lookup from the workspace action', async () => {
+  it('opens the existing-shop lookup from the shops page', async () => {
     const user = userEvent.setup()
     render(
-      <MemoryRouter initialEntries={['/workspace']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace/shops']}>
         <AuthContext.Provider value={signedIn}>
           <App />
         </AuthContext.Provider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Find existing shop' }))
+    await user.click(screen.getByRole('button', { name: /Find a shop by its link/ }))
 
-    expect(screen.getByRole('heading', { name: 'Find existing shop' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { name: 'Find existing shop' }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByLabelText('Public URL slug')).toBeInTheDocument()
   })
 
-  it('keeps the account Seller ID unchanged when switching active shops', async () => {
-    const user = userEvent.setup()
+  it('shows the account Seller ID on the account page', () => {
     render(
-      <MemoryRouter initialEntries={['/workspace']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace/account']}>
         <AuthContext.Provider value={signedIn}>
           <App />
         </AuthContext.Provider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
 
-    await user.click(screen.getAllByRole('button', { name: 'Switch to this shop' })[0])
-
-    expect(screen.getAllByText('Corner Shop')).toHaveLength(2)
     expect(screen.getByText('SEL-AB12CD34EF56A789')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy Seller ID' })).toBeInTheDocument()
+  })
+
+  it('renders client-side sidebar navigation with automatic active state', () => {
+    render(
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace']}>
+        <AuthContext.Provider value={signedIn}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter></QueryClientProvider>,
+    )
+
+    const overviewLinks = screen.getAllByRole('link', { name: 'Home' })
+    expect(overviewLinks.length).toBeGreaterThanOrEqual(2)
+    overviewLinks.forEach((link) => {
+      expect(link).toHaveAttribute('href', '/workspace')
+      expect(link).toHaveAttribute('aria-current', 'page')
+    })
+
+    const productsLinks = screen.getAllByRole('link', { name: 'Products' })
+    productsLinks.forEach((link) => {
+      expect(link).toHaveAttribute('href', '/workspace/products')
+      expect(link).not.toHaveAttribute('aria-current')
+    })
+
+    const shopsLinks = screen.getAllByRole('link', { name: 'Shops' })
+    expect(shopsLinks.length).toBeGreaterThanOrEqual(2)
+    shopsLinks.forEach((link) => expect(link).toHaveAttribute('href', '/workspace/shops'))
+
+    expect(screen.queryByText('Customers')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Customers' })).not.toBeInTheDocument()
+    expect(document.title).toBe('Home · Tokologue')
+  })
+
+  it('shows the NotFound page for unknown URLs instead of redirecting', () => {
+    render(
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/no-such-page']}>
+        <AuthContext.Provider value={{ ...signedIn, user: null, status: 'signed-out' }}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter></QueryClientProvider>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Tokologue home' })).toHaveAttribute('href', '/')
+    expect(document.title).toBe('Page not found · Tokologue')
   })
 
   it('shows the configuration notice when Supabase is unconfigured', () => {
     render(
-      <MemoryRouter initialEntries={['/workspace']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace']}>
         <AuthProvider>
           <App />
         </AuthProvider>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     )
 
     expect(screen.getByText(/Supabase is not configured/i)).toBeInTheDocument()

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { ToastProvider } from '../../components/feedback/ToastProvider'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SellerAccount } from './useSellerAccounts'
@@ -88,7 +89,7 @@ describe('ShopLookupForm', () => {
     const user = userEvent.setup()
     lookupState.data = existingShop
     lookupState.isSuccess = true
-    render(<ShopLookupForm sellerAccounts={sellerAccounts} />)
+    render(<ToastProvider><ShopLookupForm sellerAccounts={sellerAccounts} /></ToastProvider>)
 
     await user.selectOptions(screen.getByLabelText('Seller account'), 'account-2')
     await user.type(screen.getByLabelText('Public URL slug'), ' corner-shop ')
@@ -104,7 +105,7 @@ describe('ShopLookupForm', () => {
   it('shows a clear message when no accessible shop matches', async () => {
     const user = userEvent.setup()
     lookupState.isSuccess = true
-    render(<ShopLookupForm sellerAccounts={[sellerAccounts[0]]} />)
+    render(<ToastProvider><ShopLookupForm sellerAccounts={[sellerAccounts[0]]} /></ToastProvider>)
 
     await user.type(screen.getByLabelText('Public URL slug'), 'missing-shop')
     await user.click(screen.getByRole('button', { name: 'Find shop' }))
@@ -121,7 +122,7 @@ describe('ShopLookupForm', () => {
       status: 401,
     })
     lookupState.isError = true
-    render(<ShopLookupForm sellerAccounts={[sellerAccounts[0]]} />)
+    render(<ToastProvider><ShopLookupForm sellerAccounts={[sellerAccounts[0]]} /></ToastProvider>)
 
     await user.type(screen.getByLabelText('Public URL slug'), 'corner-shop')
     await user.click(screen.getByRole('button', { name: 'Find shop' }))
@@ -139,7 +140,7 @@ describe('ShopLookupForm', () => {
       status: 500,
     })
     lookupState.isError = true
-    render(<ShopLookupForm sellerAccounts={[sellerAccounts[0]]} />)
+    render(<ToastProvider><ShopLookupForm sellerAccounts={[sellerAccounts[0]]} /></ToastProvider>)
 
     await user.type(screen.getByLabelText('Public URL slug'), 'corner-shop')
     await user.click(screen.getByRole('button', { name: 'Find shop' }))
@@ -158,7 +159,7 @@ describe('ShopLookupForm', () => {
       description: null,
     }
     updateMutateAsync.mockResolvedValueOnce(updatedShop)
-    render(<ShopLookupForm sellerAccounts={sellerAccounts} />)
+    render(<ToastProvider><ShopLookupForm sellerAccounts={sellerAccounts} /></ToastProvider>)
 
     await user.selectOptions(screen.getByLabelText('Seller account'), 'account-2')
     await user.type(screen.getByLabelText('Public URL slug'), 'corner-shop')

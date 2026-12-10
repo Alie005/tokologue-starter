@@ -85,7 +85,7 @@ describe('ProtectedRoute', () => {
 
   it('shows loading (not protected content) while loading', () => {
     renderAt('/workspace', makeFake({ status: 'loading' }))
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByText('Loading Tokologue…')).toBeInTheDocument()
     expect(screen.queryByText('protected workspace')).not.toBeInTheDocument()
   })
 })
@@ -149,9 +149,9 @@ describe('routing edge cases (App)', () => {
       </QueryClientProvider>,
     )
 
-  it('redirects unknown routes to /auth when signed out', () => {
+  it('shows the NotFound page for unknown routes when signed out', () => {
     renderApp('/does-not-exist', 'signed-out')
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
   it('redirects / to /auth when signed out', () => {
@@ -171,7 +171,7 @@ describe('routing edge cases (App)', () => {
 
   it('does not render protected content while loading', () => {
     renderApp('/workspace', 'loading')
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByText('Loading Tokologue…')).toBeInTheDocument()
     expect(screen.queryByText('Good things start here.')).not.toBeInTheDocument()
   })
 

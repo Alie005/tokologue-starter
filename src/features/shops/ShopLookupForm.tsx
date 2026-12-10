@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useToast } from '../../components/feedback/toast-context'
 import { errorClasses, inputClasses, labelClasses, primaryButtonClasses } from '../auth/styles'
 import { getShopErrorMessage } from './shopErrors'
 import { ShopEditForm } from './ShopEditForm'
@@ -15,6 +16,8 @@ interface LookupRequest {
 }
 
 export function ShopLookupForm({ sellerAccounts }: ShopLookupFormProps) {
+  const toast = useToast()
+  const toastedKeyRef = useRef<string | null>(null)
   const [sellerAccountId, setSellerAccountId] = useState(
     sellerAccounts.length === 1 ? sellerAccounts[0].id : '',
   )
@@ -32,6 +35,24 @@ export function ShopLookupForm({ sellerAccounts }: ShopLookupFormProps) {
   const selectedAccount = sellerAccounts.find(
     (account) => account.id === (lookupRequest?.sellerAccountId ?? sellerAccountId),
   )
+
+  useEffect(() => {
+    if (!lookupRequest) return
+    if (shopQuery.isError) {
+      const message = getShopErrorMessage(shopQuery.error, 'find')
+      const key = `error:${lookupRequest.sellerAccountId}:${lookupRequest.slug}:${message}`
+      if (toastedKeyRef.current !== key) {
+        toastedKeyRef.current = key
+        toast.error(message)
+      }
+    } else if (shopQuery.isSuccess && !shopQuery.data) {
+      const key = `notfound:${lookupRequest.sellerAccountId}:${lookupRequest.slug}`
+      if (toastedKeyRef.current !== key) {
+        toastedKeyRef.current = key
+        toast.error("Shop not found or you don't have access.")
+      }
+    }
+  }, [lookupRequest, shopQuery.data, shopQuery.error, shopQuery.isError, shopQuery.isSuccess, toast])
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -135,17 +156,6 @@ export function ShopLookupForm({ sellerAccounts }: ShopLookupFormProps) {
       {lookupRequest && shopQuery.isLoading ? (
         <p role="status" className="mt-4 text-sm text-muted">Searching for shop…</p>
       ) : null}
-      {lookupRequest && shopQuery.isError ? (
-        <p className={errorClasses} role="alert">
-          {getShopErrorMessage(shopQuery.error, 'find')}
-        </p>
-      ) : null}
-      {lookupRequest && shopQuery.isSuccess && !shopQuery.data ? (
-        <p className={errorClasses} role="alert">
-          Shop not found or you don&apos;t have access.
-        </p>
-      ) : null}
-
       {lookupRequest && shopQuery.data ? (
         isEditorClosed ? (
           <div className="mt-5">

@@ -1,5 +1,6 @@
 import { useOutletContext } from 'react-router-dom'
 import { ProductImagesSection } from './ProductImagesSection'
+import { ProductInventorySection } from './ProductInventorySection'
 import { ProductLifecycleSection } from './ProductLifecycleSection'
 import { ProductVariantsSection } from './ProductVariantsSection'
 import type { ProductPageContext } from './ProductDetailPage'
@@ -12,6 +13,11 @@ export function ProductPhotosTab() {
 export function ProductOptionsTab() {
   const { product } = useOutletContext<ProductPageContext>()
   return <ProductVariantsSection product={product} />
+}
+
+export function ProductInventoryTab() {
+  const { product } = useOutletContext<ProductPageContext>()
+  return <ProductInventorySection product={product} />
 }
 
 export function ProductVisibilityTab() {

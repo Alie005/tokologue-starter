@@ -105,6 +105,7 @@ export function ProductDetailPage() {
             { label: 'Details', href: `${base}/details` },
             { label: 'Photos', href: `${base}/photos` },
             { label: 'Options', href: `${base}/options` },
+            { label: 'Inventory', href: `${base}/inventory` },
             { label: 'Visibility', href: `${base}/visibility` },
           ]}
         />

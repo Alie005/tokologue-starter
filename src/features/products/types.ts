@@ -115,3 +115,49 @@ export interface PublicProductVariant {
   currency: string
   sortOrder: number
 }
+
+export interface InventoryItemRecord {
+  id: string
+  shopId: string
+  productId: string
+  variantId: string | null
+  isTracked: boolean
+  quantityOnHand: number | null
+  showStockToCustomers: boolean
+  lowStockThreshold: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type InventoryEventKind =
+  | 'initial_stock'
+  | 'manual_increase'
+  | 'manual_decrease'
+  | 'tracking_enabled'
+  | 'tracking_disabled'
+  | 'order_deduction'
+  | 'stock_restoration'
+
+export interface InventoryEventRecord {
+  id: string
+  inventoryItemId: string
+  shopId: string
+  productId: string
+  variantId: string | null
+  eventKind: InventoryEventKind
+  quantityBefore: number | null
+  quantityDelta: number | null
+  quantityAfter: number | null
+  reason: string | null
+  actorKind: 'seller' | 'system'
+  actorProfileId: string | null
+  operationRef: string | null
+  createdAt: string
+}
+
+export interface PublicAvailability {
+  productId: string
+  variantId: string | null
+  isAvailable: boolean
+  quantityOnHand: number | null
+}

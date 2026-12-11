@@ -2,15 +2,31 @@ import { Link } from 'react-router-dom'
 import { ImageOff } from 'lucide-react'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { formatKes } from './money'
+import type { StockSummary } from './inventory'
 import type { CatalogueProduct } from './types'
 
 interface SellerProductItemProps {
   product: CatalogueProduct
   href: string
   imageUrl?: string
+  stockSummary?: StockSummary | null
 }
 
-export function SellerProductCard({ product, href, imageUrl }: SellerProductItemProps) {
+function StockIndicator({ summary }: { summary: StockSummary }) {
+  const tone =
+    summary.kind === 'in-stock' || summary.kind === 'variant-in-stock'
+      ? 'bg-green-100 text-green-800'
+      : summary.kind === 'out-of-stock' || summary.kind === 'variant-out-of-stock'
+        ? 'bg-red-100 text-red-800'
+        : 'bg-slate-100 text-slate-600'
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>
+      {summary.label}
+    </span>
+  )
+}
+
+export function SellerProductCard({ product, href, imageUrl, stockSummary }: SellerProductItemProps) {
   return (
     <li className="overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
       <Link to={href} className="block">
@@ -36,13 +52,16 @@ export function SellerProductCard({ product, href, imageUrl }: SellerProductItem
             {product.imageCount} {product.imageCount === 1 ? 'image' : 'images'} ·{' '}
             {product.variantCount} {product.variantCount === 1 ? 'variant' : 'variants'}
           </p>
+          {stockSummary ? (
+            <p className="mt-2"><StockIndicator summary={stockSummary} /></p>
+          ) : null}
         </div>
       </Link>
     </li>
   )
 }
 
-export function SellerProductRow({ product, href, imageUrl }: SellerProductItemProps) {
+export function SellerProductRow({ product, href, imageUrl, stockSummary }: SellerProductItemProps) {
   return (
     <li>
       <Link to={href} className="flex items-center gap-4 px-4 py-3 hover:bg-canvas">
@@ -59,6 +78,9 @@ export function SellerProductRow({ product, href, imageUrl }: SellerProductItemP
             {[product.shopCategoryName, product.platformCategoryName].filter(Boolean).join(' · ') || 'No category'}
             {' · '}{product.imageCount} images · {product.variantCount} variants
           </span>
+          {stockSummary ? (
+            <span className="mt-1 block"><StockIndicator summary={stockSummary} /></span>
+          ) : null}
         </span>
         <span className="shrink-0 text-sm font-medium text-brand-dark">{formatKes(product.priceMinor)}</span>
         <StatusBadge kind="product" status={product.status} />

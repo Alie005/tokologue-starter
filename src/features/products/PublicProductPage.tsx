@@ -5,6 +5,8 @@ import { errorClasses } from '../auth/styles'
 import { ShopContactLinks } from '../shops/ShopContactLinks'
 import { usePublicShop } from '../shops/useShops'
 import { formatKes } from './money'
+import { publicAvailabilityLabel } from './inventory'
+import { usePublicAvailability } from './useInventory'
 import { getProductErrorMessage } from './productErrors'
 import {
   usePublicCatalogue,
@@ -20,6 +22,11 @@ export function PublicProductPage() {
   const imagesQuery = usePublicProductImages(slug, productId)
   const variantsQuery = usePublicProductVariants(slug, productId)
   const shopQuery = usePublicShop(slug)
+  const availabilityQuery = usePublicAvailability(slug)
+  const availabilityRows = availabilityQuery.data ?? []
+  const productAvailability = availabilityRows.find(
+    (row) => row.productId === productId && row.variantId === null,
+  )
   const product = productQuery.data ?? null
   const images = imagesQuery.data ?? []
   const variants = variantsQuery.data ?? []
@@ -40,6 +47,11 @@ export function PublicProductPage() {
     null
 
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) ?? null
+  const selectedVariantAvailability = selectedVariant
+    ? availabilityRows.find((row) => row.variantId === selectedVariant.id)
+    : undefined
+  const availabilityLabel =
+    publicAvailabilityLabel(selectedVariantAvailability) ?? publicAvailabilityLabel(productAvailability)
   const effectivePriceMinor = selectedVariant?.priceMinor ?? product?.priceMinor ?? 0
 
   if (productQuery.isLoading) {
@@ -159,6 +171,11 @@ export function PublicProductPage() {
               <span className="ml-2 text-xs font-normal text-muted">(product price)</span>
             ) : null}
           </p>
+          {availabilityLabel ? (
+            <p className={`mt-2 text-sm font-medium ${availabilityLabel === 'Out of stock' ? 'text-red-700' : 'text-green-700'}`}>
+              {availabilityLabel}
+            </p>
+          ) : null}
           {product.description ? (
             <p className="mt-4 whitespace-pre-line text-sm leading-6 text-muted">{product.description}</p>
           ) : null}
@@ -196,6 +213,16 @@ export function PublicProductPage() {
                           <span className="block text-xs text-muted">
                             {Object.entries(variant.attributes).map(([key, value]) => `${key}: ${value}`).join(' · ')}
                           </span>
+                          {(() => {
+                            const label = publicAvailabilityLabel(
+                              availabilityRows.find((row) => row.variantId === variant.id),
+                            )
+                            return label ? (
+                              <span className={`block text-xs font-medium ${label === 'Out of stock' ? 'text-red-700' : 'text-green-700'}`}>
+                                {label}
+                              </span>
+                            ) : null
+                          })()}
                         </span>
                       </span>
                       <span className="shrink-0 text-sm font-semibold text-ink">{formatKes(variantPrice)}</span>

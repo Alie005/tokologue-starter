@@ -4,6 +4,8 @@ import { ImageOff, LayoutGrid, LayoutList, Search } from 'lucide-react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { catalogueSortOptions } from './catalogue'
 import { formatKes } from './money'
+import { publicAvailabilityLabel } from './inventory'
+import { usePublicAvailability } from './useInventory'
 import { getProductErrorMessage } from './productErrors'
 import { usePlatformCategories } from './useCategories'
 import { usePublicCatalogue, useSignedImageUrls } from './useProducts'
@@ -27,6 +29,12 @@ export function PublicShopProducts({ slug }: { slug: string }) {
     pageSize: PAGE_SIZE,
   })
   const products = catalogueQuery.data?.products ?? []
+  const availabilityQuery = usePublicAvailability(slug)
+  const availabilityByProduct = new Map(
+    (availabilityQuery.data ?? [])
+      .filter((row) => row.variantId === null)
+      .map((row) => [row.productId, row] as const),
+  )
   const totalCount = catalogueQuery.data?.totalCount ?? 0
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   const imageUrlsQuery = useSignedImageUrls(
@@ -166,6 +174,14 @@ export function PublicShopProducts({ slug }: { slug: string }) {
                       {[product.platformCategoryName, product.shopCategoryName].filter(Boolean).join(' · ')}
                       {product.variantCount > 0 ? ' · Options available' : ''}
                     </p>
+                    {(() => {
+                      const label = publicAvailabilityLabel(availabilityByProduct.get(product.id))
+                      return label ? (
+                        <p className={`mt-1 text-xs font-medium ${label === 'Out of stock' ? 'text-red-700' : 'text-green-700'}`}>
+                          {label}
+                        </p>
+                      ) : null
+                    })()}
                   </div>
                 </Link>
               </li>
@@ -193,6 +209,10 @@ export function PublicShopProducts({ slug }: { slug: string }) {
                     <span className="mt-0.5 block text-xs text-muted">
                       {[product.platformCategoryName, product.shopCategoryName].filter(Boolean).join(' · ')}
                       {product.variantCount > 0 ? ' · Options available' : ''}
+                      {(() => {
+                        const label = publicAvailabilityLabel(availabilityByProduct.get(product.id))
+                        return label ? ` · ${label}` : ''
+                      })()}
                     </span>
                   </span>
                   <span className="shrink-0 text-sm font-semibold text-ink">

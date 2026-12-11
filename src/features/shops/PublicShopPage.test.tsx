@@ -36,6 +36,10 @@ vi.mock('../products/useCategories', () => ({
   usePlatformCategories: () => ({ data: [] }),
 }))
 
+vi.mock('../products/useInventory', () => ({
+  usePublicAvailability: () => ({ data: [] }),
+}))
+
 beforeEach(() => {
   shopState.data = null
   shopState.isLoading = false

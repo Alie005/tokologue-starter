@@ -29,6 +29,7 @@ const ProductIndexRedirect = lazy(() => import('./features/products/ProductDetai
 const ProductDetailsTab = lazy(() => import('./features/products/ProductDetailsTab').then((m) => ({ default: m.ProductDetailsTab })))
 const ProductPhotosTab = lazy(() => import('./features/products/ProductTabSections').then((m) => ({ default: m.ProductPhotosTab })))
 const ProductOptionsTab = lazy(() => import('./features/products/ProductTabSections').then((m) => ({ default: m.ProductOptionsTab })))
+const ProductInventoryTab = lazy(() => import('./features/products/ProductTabSections').then((m) => ({ default: m.ProductInventoryTab })))
 const ProductVisibilityTab = lazy(() => import('./features/products/ProductTabSections').then((m) => ({ default: m.ProductVisibilityTab })))
 const ShopPage = lazy(() => import('./features/shops/ShopPage').then((m) => ({ default: m.ShopPage })))
 const ShopOverviewTab = lazy(() => import('./features/shops/ShopOverviewTab').then((m) => ({ default: m.ShopOverviewTab })))
@@ -83,6 +84,7 @@ export default function App() {
               <Route path="details" element={<ProductDetailsTab />} />
               <Route path="photos" element={<ProductPhotosTab />} />
               <Route path="options" element={<ProductOptionsTab />} />
+              <Route path="inventory" element={<ProductInventoryTab />} />
               <Route path="visibility" element={<ProductVisibilityTab />} />
             </Route>
             <Route path="/workspace/products" element={<AllProductsRedirect />} />

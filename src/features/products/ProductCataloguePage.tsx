@@ -18,6 +18,8 @@ import { ProductForm, type ProductFormValues } from './ProductForm'
 import { getProductErrorMessage } from './productErrors'
 import { SellerProductCard, SellerProductRow } from './SellerProductListItem'
 import { usePlatformCategories, useShopCategories } from './useCategories'
+import { stockSummaryForProduct } from './inventory'
+import { useShopInventory } from './useInventory'
 import { useCreateProduct, useSellerCatalogue, useSignedImageUrls } from './useProducts'
 import type { CatalogueSort, ProductStatus } from './types'
 
@@ -86,6 +88,8 @@ export function ProductCataloguePage() {
     pageSize: PAGE_SIZE,
   })
   const products = catalogueQuery.data?.products ?? []
+  const shopInventoryQuery = useShopInventory(activeShopId)
+  const shopInventoryItems = shopInventoryQuery.data ?? []
   const totalCount = catalogueQuery.data?.totalCount ?? 0
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   const imageUrlsQuery = useSignedImageUrls(
@@ -318,6 +322,7 @@ export function ProductCataloguePage() {
                     product={product}
                     href={productHref(product.id)}
                     imageUrl={product.primaryImagePath ? imageUrlsQuery.data?.[product.primaryImagePath] : undefined}
+                    stockSummary={stockSummaryForProduct(shopInventoryItems, product.id)}
                   />
                 ))}
               </ul>
@@ -329,6 +334,7 @@ export function ProductCataloguePage() {
                     product={product}
                     href={productHref(product.id)}
                     imageUrl={product.primaryImagePath ? imageUrlsQuery.data?.[product.primaryImagePath] : undefined}
+                    stockSummary={stockSummaryForProduct(shopInventoryItems, product.id)}
                   />
                 ))}
               </ul>

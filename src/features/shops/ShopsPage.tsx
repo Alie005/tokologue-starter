@@ -10,7 +10,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge'
 import { inputClasses, labelClasses } from '../auth/styles'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { ShopCreationForm } from './ShopCreationForm'
-import { ShopLookupForm } from './ShopLookupForm'
+import { storeShopId } from './useCurrentShop'
 import { useSellerAccounts } from './useSellerAccounts'
 import { useShops, type ShopRecord } from './useShops'
 
@@ -28,7 +28,6 @@ export function ShopsPage() {
   const shopsQuery = useShops(activeAccountId)
   const [search, setSearch] = useState('')
   const [isCreatingShop, setIsCreatingShop] = useState(false)
-  const [isFindingShop, setIsFindingShop] = useState(false)
 
   const visibleShops = useMemo(
     () => (shopsQuery.data ?? []).filter((shop) => shop.status !== 'deleted' && matchesSearch(shop, search)),
@@ -54,9 +53,6 @@ export function ShopsPage() {
 
       <Drawer open={isCreatingShop} title="Create a shop" onClose={() => setIsCreatingShop(false)}>
         <ShopCreationForm sellerAccounts={sellerAccounts} onClose={() => setIsCreatingShop(false)} />
-      </Drawer>
-      <Drawer open={isFindingShop} title="Find a shop by link" onClose={() => setIsFindingShop(false)}>
-        <ShopLookupForm sellerAccounts={sellerAccounts} />
       </Drawer>
 
       {sellerAccounts.length === 0 && !accountsLoading ? (
@@ -132,7 +128,15 @@ export function ShopsPage() {
               {visibleShops.map((shop) => (
                 <li key={shop.id} className="flex flex-col rounded-2xl border border-line bg-white p-5 shadow-soft">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="min-w-0 truncate text-lg font-semibold text-ink">{shop.name}</h2>
+                    <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
+                      <Link
+                        to={`/workspace/shops/${shop.id}`}
+                        onClick={() => storeShopId(shop.id)}
+                        className="rounded-sm hover:text-brand-dark hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        {shop.name}
+                      </Link>
+                    </h2>
                     <StatusBadge kind="shop" status={shop.status} />
                   </div>
                   {shop.description ? (
@@ -155,12 +159,14 @@ export function ShopsPage() {
                   <div className="mt-auto flex flex-wrap gap-2 pt-5">
                     <Link
                       to={`/workspace/shops/${shop.id}`}
+                      onClick={() => storeShopId(shop.id)}
                       className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
                     >
                       Open shop <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                     <Link
                       to={`/workspace/shops/${shop.id}/products`}
+                      onClick={() => storeShopId(shop.id)}
                       className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-canvas"
                     >
                       <Package size={15} aria-hidden="true" /> Products
@@ -170,16 +176,6 @@ export function ShopsPage() {
               ))}
             </ul>
           )}
-
-          <div className="mt-8 border-t border-line pt-5">
-            <button
-              type="button"
-              onClick={() => setIsFindingShop(true)}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline"
-            >
-              Find a shop by its link →
-            </button>
-          </div>
         </>
       )}
     </div>

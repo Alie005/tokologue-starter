@@ -100,7 +100,7 @@ export function PublicShopPage() {
               readOnly
               value={publicUrl}
               onFocus={(event) => event.currentTarget.select()}
-              className="w-full min-w-52 rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink sm:w-64 sm:text-xs"
+              className="w-full min-w-0 flex-[1_1_13rem] rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink sm:w-64 sm:flex-none sm:text-xs"
             />
             <button
               type="button"

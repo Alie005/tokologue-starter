@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -149,8 +149,7 @@ describe('App', () => {
     expect(screen.getAllByText('Seller account:').length).toBeGreaterThanOrEqual(1)
   })
 
-  it('opens the existing-shop lookup from the shops page', async () => {
-    const user = userEvent.setup()
+  it('has no Find by link entry point on the shops page', () => {
     render(
       <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace/shops']}>
         <AuthContext.Provider value={signedIn}>
@@ -159,10 +158,34 @@ describe('App', () => {
       </MemoryRouter></QueryClientProvider>,
     )
 
-    await user.click(screen.getByRole('button', { name: /Find a shop by its link/ }))
+    expect(screen.queryByRole('button', { name: /Find a shop by its link/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Find existing shop')).not.toBeInTheDocument()
+  })
 
-    expect(screen.getAllByRole('heading', { name: 'Find existing shop' }).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByLabelText('Public URL slug')).toBeInTheDocument()
+  it('keeps Account out of the sidebar and only in the account menu', async () => {
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace']}>
+        <AuthContext.Provider value={signedIn}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter></QueryClientProvider>,
+    )
+
+    const sidebar = screen.getByRole('navigation', { name: 'Seller workspace' })
+    expect(within(sidebar).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/workspace')
+    expect(within(sidebar).getByRole('link', { name: 'Shops' })).toHaveAttribute('href', '/workspace/shops')
+    expect(within(sidebar).getByRole('link', { name: 'Products' })).toHaveAttribute('href', '/workspace/products')
+    expect(within(sidebar).queryByRole('link', { name: 'Account' })).not.toBeInTheDocument()
+
+    const menuButtons = screen.getAllByRole('button', { name: 'Open account menu' })
+    expect(menuButtons.length).toBeGreaterThanOrEqual(1)
+    await user.click(menuButtons[0])
+
+    const menu = screen.getByRole('dialog', { name: 'Account' })
+    expect(within(menu).getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/workspace/account')
+    expect(within(menu).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('link', { name: 'Shops' })).not.toBeInTheDocument()
   })
 
   it('shows the account Seller ID on the account page', () => {

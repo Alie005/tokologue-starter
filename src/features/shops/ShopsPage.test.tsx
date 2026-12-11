@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../../components/feedback/ToastProvider'
@@ -51,6 +51,7 @@ function renderPage(accounts: SellerAccount[] = sellerAccounts) {
 }
 
 beforeEach(() => {
+  window.localStorage.clear()
   shopsState.accountOne = [cornerShop, marketShop]
   shopsState.accountTwo = [otherAccountShop]
   shopsState.isLoading = false
@@ -161,5 +162,35 @@ describe('ShopsPage', () => {
     renderPage([])
     expect(screen.getByRole('alert')).toHaveTextContent('No seller account is available to list shops.')
     expect(useShopsMock).toHaveBeenCalledWith('')
+  })
+
+  it('opens the searched shop management page and makes it the current shop', async () => {
+    const user = userEvent.setup()
+    accountsState.current = [sellerAccounts[0]]
+    window.localStorage.setItem('tokologue.lastShopId', 'shop-1')
+    render(
+      <MemoryRouter initialEntries={['/workspace/shops']}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/workspace/shops" element={<ShopsPage />} />
+            <Route path="/workspace/shops/:shopId" element={<p>shop management page</p>} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    )
+
+    await user.type(screen.getByRole('searchbox', { name: /search shops/i }), 'market')
+    expect(screen.getByRole('link', { name: 'Market' })).toHaveAttribute('href', '/workspace/shops/shop-2')
+
+    await user.click(screen.getByRole('link', { name: 'Market' }))
+
+    expect(await screen.findByText('shop management page')).toBeInTheDocument()
+    expect(window.localStorage.getItem('tokologue.lastShopId')).toBe('shop-2')
+  })
+
+  it('has no Find by link entry point', () => {
+    renderPage([sellerAccounts[0]])
+    expect(screen.queryByRole('button', { name: /Find a shop by its link/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Find existing shop')).not.toBeInTheDocument()
   })
 })

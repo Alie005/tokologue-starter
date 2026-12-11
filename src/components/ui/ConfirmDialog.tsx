@@ -40,7 +40,7 @@ export function ConfirmDialog({
       onClick={handleBackdropClick}
       className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-full rounded-t-3xl border border-line bg-white p-0 text-ink shadow-soft backdrop:bg-black/40 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-3xl"
     >
-      <div className="p-5 sm:p-6">
+      <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
         <h2 id={titleId} className="text-lg font-semibold tracking-tight">
           {title}
         </h2>

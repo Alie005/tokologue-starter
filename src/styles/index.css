@@ -18,6 +18,11 @@
 
 html {
   min-width: 320px;
+  /* Prevent any stray wide element from causing horizontal page scrolling.
+     `clip` (unlike `hidden`) does not create a scroll container, so the
+     sticky header keeps working. Intentional internal scrollers (tabs)
+     still scroll within their own boxes. */
+  overflow-x: clip;
   scroll-behavior: smooth;
 }
 

@@ -9,7 +9,7 @@ export interface TabItem {
 
 export function Tabs({ tabs, label = 'Sections' }: { tabs: TabItem[]; label?: string }) {
   return (
-    <nav aria-label={label} className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
+    <nav aria-label={label} className="max-w-full overflow-x-auto">
       <div className="flex gap-1 border-b border-line">
         {tabs.map((tab) => (
           <NavLink

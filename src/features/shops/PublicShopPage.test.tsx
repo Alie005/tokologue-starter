@@ -71,7 +71,8 @@ describe('PublicShopPage', () => {
 
     expect(usePublicShop).toHaveBeenCalledWith('corner-shop')
     expect(screen.getByRole('heading', { name: 'Corner Shop' })).toBeInTheDocument()
-    expect(screen.getByText('A neighborhood shop')).toBeInTheDocument()
+    expect(screen.getAllByText('A neighborhood shop').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('button', { name: 'Copy shop URL' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Instagram' })).toHaveAttribute(
       'href',
       'https://instagram.com/corner',

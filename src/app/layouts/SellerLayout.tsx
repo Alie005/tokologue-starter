@@ -55,7 +55,7 @@ export function SellerLayout() {
       </section>
       <nav className="space-y-1" aria-label="Account menu">
         <NavLink to="/workspace/account" onClick={() => setIsMenuOpen(false)} className={navClassName}>
-          <UserRound size={18} strokeWidth={1.8} aria-hidden="true" /> Account
+          <UserRound size={18} strokeWidth={1.8} aria-hidden="true" /> Manage account
         </NavLink>
       </nav>
       <SignOutButton />

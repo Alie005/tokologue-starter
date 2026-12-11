@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Check, Copy, Share2 } from 'lucide-react'
+import { Check, Copy, MessageCircle, Share2 } from 'lucide-react'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { PublicShopProducts } from '../products/PublicShopProducts'
-import { ShopContactLinks } from './ShopContactLinks'
+import { shopContactLinks, ShopContactLinks } from './ShopContactLinks'
 import { usePublicShop } from './useShops'
 
 export function PublicShopPage() {
@@ -13,6 +13,10 @@ export function PublicShopPage() {
   const publicUrl = slug ? buildPublicShopUrl(slug) : ''
   const canShare = 'share' in navigator && typeof navigator.share === 'function'
   const shop = shopQuery.data ?? null
+  const whatsappLink = shop ? shopContactLinks(shop).find((link) => link.key === 'whatsapp') ?? null : null
+  const shopInitial = (shop?.name ?? 'S').trim().charAt(0).toUpperCase() || 'S'
+  const iconButtonClasses =
+    'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
 
   async function copyUrl() {
     try {
@@ -81,6 +85,39 @@ export function PublicShopPage() {
 
   return (
     <div>
+      <div className="sticky top-0 z-30 -mx-5 mb-5 border-b border-line bg-white/95 px-5 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur md:-mx-9 md:px-9">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-dark" aria-hidden="true">
+            {shopInitial}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-ink">{shop.name}</p>
+            {shop.description ? (
+              <p className="hidden truncate text-xs text-muted md:block">{shop.description.split('\n')[0]}</p>
+            ) : null}
+          </div>
+          {whatsappLink ? (
+            <a
+              href={whatsappLink.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Chat with ${shop.name} on WhatsApp`}
+              className={iconButtonClasses}
+            >
+              <MessageCircle size={18} aria-hidden="true" />
+            </a>
+          ) : null}
+          <button type="button" onClick={copyUrl} aria-label="Copy shop URL" className={iconButtonClasses}>
+            {copyStatus === 'copied' ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+          </button>
+          {canShare ? (
+            <button type="button" onClick={shareUrl} aria-label="Share shop" className={iconButtonClasses}>
+              <Share2 size={18} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <header className="overflow-hidden rounded-2xl border border-line bg-brand px-6 py-8 text-white shadow-soft md:px-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">{shop.name}</h1>

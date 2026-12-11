@@ -183,7 +183,7 @@ describe('App', () => {
     await user.click(menuButtons[0])
 
     const menu = screen.getByRole('dialog', { name: 'Account' })
-    expect(within(menu).getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/workspace/account')
+    expect(within(menu).getByRole('link', { name: 'Manage account' })).toHaveAttribute('href', '/workspace/account')
     expect(within(menu).getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     expect(within(menu).queryByRole('link', { name: 'Shops' })).not.toBeInTheDocument()
   })

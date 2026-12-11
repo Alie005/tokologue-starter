@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, ChevronDown, Package, Plus, Search, Store } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, Copy, Package, Plus, Search, Store } from 'lucide-react'
 import { Drawer } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
@@ -37,6 +37,17 @@ export function ShopsPage() {
     : accountShops[0]?.id ?? ''
   const [search, setSearch] = useState('')
   const [isCreatingShop, setIsCreatingShop] = useState(false)
+  const [copiedShopId, setCopiedShopId] = useState<string | null>(null)
+
+  async function copyShopUrl(shop: ShopRecord) {
+    try {
+      await navigator.clipboard.writeText(buildPublicShopUrl(shop.slug))
+      setCopiedShopId(shop.id)
+      window.setTimeout(() => setCopiedShopId((current) => (current === shop.id ? null : current)), 2000)
+    } catch {
+      setCopiedShopId(null)
+    }
+  }
 
   const visibleShops = useMemo(
     () => (shopsQuery.data ?? []).filter((shop) => shop.status !== 'deleted' && matchesSearch(shop, search)),
@@ -158,9 +169,9 @@ export function ShopsPage() {
               />
             )
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visibleShops.map((shop) => (
-                <li key={shop.id} className="flex flex-col rounded-2xl border border-line bg-white p-5 shadow-soft">
+                <li key={shop.id} className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 shadow-soft">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
                       <Link
@@ -179,20 +190,38 @@ export function ShopsPage() {
                   {shop.description ? (
                     <p className="mt-2 line-clamp-2 text-sm leading-5 text-muted">{shop.description}</p>
                   ) : null}
-                  <p className="mt-3 truncate text-xs text-muted">
+                  <div className="mt-3 flex min-w-0 items-center gap-2 text-xs text-muted">
+                    <span className="shrink-0">Shop link:</span>
                     {shop.status === 'published' || shop.status === 'unlisted' ? (
-                      <>
-                        Shop link:{' '}
-                        <a href={buildPublicShopUrl(shop.slug)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-dark underline underline-offset-2">
-                          {buildPublicShopUrl(shop.slug)}
-                        </a>
-                      </>
+                      <a
+                        href={buildPublicShopUrl(shop.slug)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={buildPublicShopUrl(shop.slug)}
+                        className="min-w-0 truncate font-medium text-brand-dark underline underline-offset-2"
+                      >
+                        {buildPublicShopUrl(shop.slug)}
+                      </a>
                     ) : (
-                      <>
-                        Shop link not public yet · <code className="font-medium text-ink">{shop.slug}</code>
-                      </>
+                      <span className="min-w-0 truncate">
+                        not public yet · <code className="font-medium text-ink">{shop.slug}</code>
+                      </span>
                     )}
-                  </p>
+                    {shop.status === 'published' || shop.status === 'unlisted' ? (
+                      <button
+                        type="button"
+                        onClick={() => void copyShopUrl(shop)}
+                        aria-label={`Copy shop link for ${shop.name}`}
+                        className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        {copiedShopId === shop.id ? (
+                          <Check size={16} aria-hidden="true" className="text-green-700" />
+                        ) : (
+                          <Copy size={16} aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : null}
+                  </div>
                   <div className="mt-auto flex flex-wrap gap-2 pt-5">
                     <Link
                       to={`/workspace/shops/${shop.id}`}

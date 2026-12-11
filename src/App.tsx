@@ -107,6 +107,7 @@ function RouteChangeHandler() {
     window.scrollTo(0, 0)
     const main = document.querySelector('main')
     if (main) {
+      main.scrollTop = 0
       if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1')
       main.focus({ preventScroll: true })
     }

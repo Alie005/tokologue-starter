@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowRight, Package, Plus, Search } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, ChevronDown, Package, Plus, Search, Store } from 'lucide-react'
 import { Drawer } from '../../components/ui/Drawer'
 import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
@@ -10,7 +10,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge'
 import { inputClasses, labelClasses } from '../auth/styles'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { ShopCreationForm } from './ShopCreationForm'
-import { storeShopId } from './useCurrentShop'
+import { storeShopId, useCurrentShop } from './useCurrentShop'
 import { useSellerAccounts } from './useSellerAccounts'
 import { useShops, type ShopRecord } from './useShops'
 
@@ -20,12 +20,21 @@ function matchesSearch(shop: ShopRecord, search: string): boolean {
 }
 
 export function ShopsPage() {
+  const navigate = useNavigate()
   const { data: sellerAccounts = [], isLoading: accountsLoading } = useSellerAccounts()
   const [selectedAccountId, setSelectedAccountId] = useState('')
   const activeAccountId = sellerAccounts.some((account) => account.id === selectedAccountId)
     ? selectedAccountId
     : sellerAccounts[0]?.id ?? ''
   const shopsQuery = useShops(activeAccountId)
+  const { shopId: currentShopId } = useCurrentShop()
+  const accountShops = useMemo(
+    () => (shopsQuery.data ?? []).filter((shop) => shop.status !== 'deleted'),
+    [shopsQuery.data],
+  )
+  const switcherValue = accountShops.some((shop) => shop.id === currentShopId)
+    ? currentShopId
+    : accountShops[0]?.id ?? ''
   const [search, setSearch] = useState('')
   const [isCreatingShop, setIsCreatingShop] = useState(false)
 
@@ -50,6 +59,31 @@ export function ShopsPage() {
           </button>
         }
       />
+
+      {accountShops.length > 1 ? (
+        <div className="mb-5 max-w-sm">
+          <label className={labelClasses} htmlFor="shops-current-shop">Current shop</label>
+          <div className="relative">
+            <Store size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-dark" />
+            <select
+              id="shops-current-shop"
+              className={`${inputClasses} appearance-none pl-9 pr-9 font-semibold`}
+              value={switcherValue}
+              onChange={(event) => {
+                const nextShopId = event.target.value
+                if (!nextShopId) return
+                storeShopId(nextShopId)
+                navigate(`/workspace/shops/${nextShopId}`)
+              }}
+            >
+              {accountShops.map((shop) => (
+                <option key={shop.id} value={shop.id}>{shop.name}</option>
+              ))}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+          </div>
+        </div>
+      ) : null}
 
       <Drawer open={isCreatingShop} title="Create a shop" onClose={() => setIsCreatingShop(false)}>
         <ShopCreationForm sellerAccounts={sellerAccounts} onClose={() => setIsCreatingShop(false)} />
@@ -138,6 +172,9 @@ export function ShopsPage() {
                       </Link>
                     </h2>
                     <StatusBadge kind="shop" status={shop.status} />
+                    {shop.id === currentShopId ? (
+                      <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-dark">Current shop</span>
+                    ) : null}
                   </div>
                   {shop.description ? (
                     <p className="mt-2 line-clamp-2 text-sm leading-5 text-muted">{shop.description}</p>

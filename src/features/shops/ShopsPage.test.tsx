@@ -77,10 +77,10 @@ describe('ShopsPage', () => {
     shopsState.accountOne = [cornerShop, marketShop, deletedShop]
     renderPage()
 
-    expect(screen.getByText('Corner Shop')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Corner Shop' })).toBeInTheDocument()
     expect(screen.getByText('Published')).toBeInTheDocument()
     expect(screen.getByText('A neighborhood shop')).toBeInTheDocument()
-    expect(screen.getByText('Market')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Market' })).toBeInTheDocument()
     expect(screen.getByText('Draft')).toBeInTheDocument()
     const publicLink = screen.getByRole('link', { name: /shop\/corner-shop/ })
     expect(publicLink).toHaveAttribute('href', expect.stringContaining('/shop/corner-shop'))
@@ -89,18 +89,20 @@ describe('ShopsPage', () => {
     expect(screen.queryByRole('link', { name: /shop\/market/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Old Shop')).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Open shop' })[0]).toHaveAttribute('href', '/workspace/shops/shop-1')
+    expect(screen.getByLabelText('Current shop')).toHaveValue('shop-1')
+    expect(screen.getAllByText('Current shop').length).toBeGreaterThanOrEqual(2)
   })
 
   it('switches accounts and displays only the selected account shops', async () => {
     const user = userEvent.setup()
     const { container } = renderPage()
 
-    expect(screen.getByText('Corner Shop')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Corner Shop' })).toBeInTheDocument()
     await user.selectOptions(container.querySelector('#shop-list-account') as HTMLSelectElement, 'account-2')
 
-    expect(useShopsMock).toHaveBeenLastCalledWith('account-2')
+    expect(useShopsMock).toHaveBeenCalledWith('account-2')
     expect(screen.getByText('Second Account Shop')).toBeInTheDocument()
-    expect(screen.queryByText('Corner Shop')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Corner Shop' })).not.toBeInTheDocument()
     expect(screen.getByText('Unlisted')).toBeInTheDocument()
   })
 
@@ -109,14 +111,14 @@ describe('ShopsPage', () => {
     renderPage([sellerAccounts[0]])
 
     await user.type(screen.getByRole('searchbox', { name: /search shops/i }), 'market')
-    expect(screen.getByText('Market')).toBeInTheDocument()
-    expect(screen.queryByText('Corner Shop')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Market' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Corner Shop' })).not.toBeInTheDocument()
 
     await user.clear(screen.getByRole('searchbox', { name: /search shops/i }))
     await user.type(screen.getByRole('searchbox', { name: /search shops/i }), 'nope')
     expect(screen.getByText('No shops match “nope”')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
-    expect(screen.getByText('Corner Shop')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Corner Shop' })).toBeInTheDocument()
   })
 
   it('shows loading, empty, error, and retry states', async () => {

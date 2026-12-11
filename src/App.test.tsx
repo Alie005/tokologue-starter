@@ -175,7 +175,7 @@ describe('App', () => {
     const sidebar = screen.getByRole('navigation', { name: 'Seller workspace' })
     expect(within(sidebar).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/workspace')
     expect(within(sidebar).getByRole('link', { name: 'Shops' })).toHaveAttribute('href', '/workspace/shops')
-    expect(within(sidebar).getByRole('link', { name: 'Products' })).toHaveAttribute('href', '/workspace/products')
+    expect(within(sidebar).queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
     expect(within(sidebar).queryByRole('link', { name: 'Account' })).not.toBeInTheDocument()
 
     const menuButtons = screen.getAllByRole('button', { name: 'Open account menu' })
@@ -217,11 +217,7 @@ describe('App', () => {
       expect(link).toHaveAttribute('aria-current', 'page')
     })
 
-    const productsLinks = screen.getAllByRole('link', { name: 'Products' })
-    productsLinks.forEach((link) => {
-      expect(link).toHaveAttribute('href', '/workspace/products')
-      expect(link).not.toHaveAttribute('aria-current')
-    })
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
 
     const shopsLinks = screen.getAllByRole('link', { name: 'Shops' })
     expect(shopsLinks.length).toBeGreaterThanOrEqual(2)

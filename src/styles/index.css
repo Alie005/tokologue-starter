@@ -17,7 +17,6 @@
 }
 
 html {
-  min-width: 320px;
   /* Prevent any stray wide element from causing horizontal page scrolling.
      `clip` (unlike `hidden`) does not create a scroll container, so the
      sticky header keeps working. Intentional internal scrollers (tabs)
@@ -28,7 +27,6 @@ html {
 
 body {
   margin: 0;
-  min-width: 320px;
   min-height: 100vh;
 }
 

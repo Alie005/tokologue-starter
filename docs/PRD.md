@@ -15,7 +15,7 @@ Tokologue:
 - Provides seller shops and shareable product/catalogue pages.
 - Supports customer discovery and guest checkout.
 - Supports seller-managed orders and optional inventory tracking.
-- Provides private guest order tracking.
+- Provides private guest order tracking (Phase 9; not implemented in Phase 7).
 
 Tokologue does not:
 - Process customer payments for products.
@@ -86,8 +86,11 @@ Rules:
 ## 7. Checkout and guest ordering
 
 - Guest checkout; no customer account.
-- Customer provides name and phone number.
-- Phone number must be verified by OTP before order submission.
+- Customer provides name and WhatsApp number.
+- WhatsApp number is required, validated and normalized (Kenyan local and international formats). No OTP or SMS verification is required.
+- WhatsApp communication is seller-initiated and manually sent by the seller (prefilled click-to-chat only; no WhatsApp Business API or automated sending).
+- Checkout does not reserve or deduct inventory. Stock is deducted only when the seller accepts the order (Phase 8).
+- Successful submission returns the order reference and a minimal confirmation summary in-session only. There is no anonymous order-reference lookup and no public order-details endpoint in Phase 7.
 - One order contains products from one shop only.
 - Customers may order multiple products/variants from that shop.
 - Fulfilment is delivery or customer collection.
@@ -95,7 +98,7 @@ Rules:
 - Order submission creates a Pending order; it is not seller acceptance.
 - Checkout revalidates prices and availability.
 - If a price changed while the cart was open, the customer must accept the updated price.
-- Delivery fees must be clearly distinguished from product subtotal. If not known at checkout, explain that the buyer and seller will agree the fee separately.
+- Delivery fees must be clearly distinguished from product subtotal. Delivery fees are not configured in Tokologue: do not present delivery as free; explain that the seller will confirm any applicable delivery charge before fulfilment.
 
 ## 8. Order management
 
@@ -121,9 +124,11 @@ Rules:
 - Customers can report an order marked completed but not received.
 - Cancellation stock restoration must be recorded and happen only once.
 
-## 9. Guest tracking
+## 9. Guest tracking (Phase 9 — future; not implemented in Phase 7)
 
-- Every order receives a unique private tracking link.
+Phase 7 does not create tracking tokens, tracking pages, or any anonymous/public order lookup. Phase 7 confirmation is in-session only, returned directly from order submission. The requirements below are retained as the Phase 9 specification.
+
+- Every order receives a unique private tracking link (Phase 9).
 - Customers can view order status and relevant status history without logging in.
 - Tracking tokens must be long, unpredictable and stored as hashes.
 - Tracking access must not expose unrelated orders or unnecessary customer information.
@@ -133,7 +138,7 @@ Rules:
 
 The initial product uses seller dashboard order indicators and customer-initiated tracking page visits.
 
-Do not implement automated email, SMS or WhatsApp order/status notifications in the initial release. Phone OTP is still required for checkout.
+Do not implement automated email, SMS, or automated WhatsApp order/status notifications in the initial release. Tokologue does not require OTP verification at checkout. Customers provide a WhatsApp number, which sellers can use to initiate order-related communication. WhatsApp messages are seller-initiated, prefilled, and manually sent by the seller.
 
 ## 11. Trust and moderation
 
@@ -156,7 +161,7 @@ Public trust information must distinguish substantiated critical incidents, reso
 - Customer accounts.
 - Product payment processing by Tokologue.
 - Delivery-provider integrations.
-- Automated email/SMS/WhatsApp order notifications.
+- Automated email/SMS/WhatsApp order notifications. (Seller-initiated, manually sent WhatsApp click-to-chat is allowed; no WhatsApp Business API/auto-send.)
 - Public customer reviews.
 - Seller team accounts.
 - Microservices.
@@ -167,7 +172,7 @@ Public trust information must distinguish substantiated critical incidents, reso
 The product owner should confirm these before the relevant feature is finalized:
 - Standard sales-record retention duration and paid extensions.
 - Subscription pricing, billing intervals and payment provider.
-- OTP provider, pricing and rate limits.
+- WhatsApp contact is manual/seller-initiated (no provider integration). Delivery-fee configuration is not yet modeled; seller confirms any delivery charge before fulfillment.
 - Exact grace-period behaviour after failed subscription renewal.
 - Legal/privacy retention, deletion and export policies, including applicable Kenyan requirements.
 - Final product image limits and any file-processing limits.

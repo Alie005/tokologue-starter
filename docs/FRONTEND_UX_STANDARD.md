@@ -45,21 +45,21 @@ Quoted or summarised from the PRD. Everything in this document serves these fact
 |---|---|---|---|
 | 1 | **Seller dashboard** | Signed-in seller | Phone and desktop |
 | 2 | **Customer discovery and shop browsing** (central directory *and* standalone shareable shop links) | Anyone, no account | **Phone first** (links arrive via chats and social media) |
-| 3 | **Customer ordering and guest order tracking** | Guest, no account | **Phone first** |
+| 3 | **Customer ordering (Phase 7) and guest order tracking (Phase 9)** | Guest, no account | **Phone first** |
 
 **Hard product boundaries that shape the UX:**
 
 - **No customer accounts.** Customers are guests. There is no "customer login", "my account", "my orders" list or customer list for the seller. (So the sidebar must never contain a "Customers" item.)
 - **No payment processing and no delivery service** by Tokologue. Copy must never imply Tokologue takes payment or delivers.
-- **Guest checkout:** name and phone, **phone verified by OTP** before submission; **one order = one shop**; fulfilment is delivery or collection; submission creates a **Pending** order (not an accepted one).
-- **Private tracking link** per order; customers check status by visiting it. **No automated email/SMS/WhatsApp notifications** in the initial release; the seller sees **dashboard order indicators** instead.
+- **Guest checkout:** name and WhatsApp number (no OTP/SMS verification) before submission; **one order = one shop**; fulfilment is delivery or collection as configured by the shop; submission creates a **Pending** order (not an accepted one).
+- **Guest confirmation is in-session only (Phase 7):** order reference returned from submission; no anonymous order-reference lookup, tracking token or tracking page. **Private tracking link** per order is Phase 9 only; customers will check status by visiting it. **No automated email/SMS/WhatsApp notifications** in the initial release; the seller sees **dashboard order indicators** instead.
 - **Shop states:** Draft, Published, Unlisted, Temporarily closed, Suspended, Deleted. Unlisted shops work by direct link but are not in discovery. Temporarily closed shops stay visible but cannot take new orders. Shop name can change; the public URL stays stable.
 - **One 30-day trial** starts when the seller explicitly publishes their first shop; it is shared by all shops of the seller account.
 - **Inventory** is tracked or untracked per product. Zero-stock products may stay visible with ordering disabled.
 - **Complaints are allegations, not findings.** Never show raw complaint counts as proof of misconduct.
 - **Currency is KES**, money is never floating point.
 
-**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–3 (database, auth, shops) are largely done; Phase 4 (product catalogue and public product pages) is in front-end progress. Phases 5–12 (inventory, discovery, cart/checkout/OTP, orders, tracking, subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.** The specs are here so today's structure does not need to be torn up later.
+**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–6 are built (database/auth/shops/catalogue/inventory/discovery). Phase 7 cart/checkout/order creation is implemented in this phase (guest checkout, WhatsApp number, no OTP). Phases 8–12 (seller order management, tracking, subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
 
 ---
 
@@ -600,21 +600,22 @@ Tags: **[BUILT]** exists now (restructure for UX only). **[PHASE n]** not yet bu
 | Wishlist for unavailable products | PRD says entries may exist but there are no customer accounts: **storage and UX to be decided by the owner (§14). Do not design or build it now** |
 | No results | "No products match 'x'." + clear search |
 
-### 8.9 Customer: cart and checkout **[PHASE 7, spec only]**
+### 8.9 Customer: cart and checkout **[PHASE 7]**
 
 | Scenario | Experience | Implementation |
 |---|---|---|
-| Add to order | Product page shows quantity and chosen option, **Add to order** (sticky bottom bar on phones) | Toast "Added to your order"; cart icon in the storefront header with a count |
-| Cart is single-shop (PRD) | One shop per cart | Cart is keyed by shop slug. Adding from a different shop asks: "Start a new order with [Shop B]? Your current order with [Shop A] will be cleared" (Replace / Keep) |
-| Cart persists across refresh | Reopen the shop link later and the cart is still there | Local storage (guarded), keyed by shop; cleared after successful order |
-| Cart page | Items, quantity steppers (44 px), subtotal; delivery fee **separate** | PRD: delivery fees distinguished from subtotal; if unknown, say the fee will be agreed separately with the seller |
-| Checkout steps (max 3) | 1) Your details (name, phone) 2) Verify phone (OTP) 3) Delivery or collection + notes → Review → Place order | Progress indicator; each step on its own screen on phones; back never loses entered data |
-| OTP | Code input (`inputMode="numeric"`, `autocomplete="one-time-code"`), resend with countdown, clear errors for wrong/expired/too many attempts | Provider and limits are an open decision (PRD §14): build against an interface, show provider-neutral messages |
-| Delivery vs collection | Two clear choices; delivery reveals address fields | Fields required only when relevant |
-| Price or availability changed | Blocking message listing what changed; customer must **accept updated prices** to continue (PRD) | Revalidation response drives a review step; never silently change totals |
-| Shop closed meanwhile / subscription policy blocks orders | Clear "This shop can't take new orders right now" and the cart is kept | Disable Place order with visible reason |
-| Submit | Button "Placing order…", locked, **idempotent** (one key per attempt) | Network failure → "We couldn't confirm your order. Check your connection and try again" and **retry with the same key** so no duplicate order is created |
-| Confirmation | "Your order was sent to [Shop]. It is **Pending** until the seller accepts it." Shows order reference and the **private tracking link** with Copy/Share and "Save this link: it's how you check your order" | PRD: submission is not acceptance, and tracking is customer-initiated. Do not promise notifications |
+| Add to order | Product page shows quantity and chosen option, **Add to cart** | Cart icon in storefront header shows count; confirmation when cart contains another shop |
+| Cart is single-shop (PRD) | One shop per cart | Cart is keyed by shop slug. Adding from a different shop asks to replace the existing cart (Replace / Keep). No silent discard. |
+| Cart persists across refresh | Reopen later and the cart is still there | Local storage (guarded), keyed by shop; cleared only after confirmed successful order submission |
+| Cart page | Items, quantity controls, remove, subtotal | Prices/availability revalidated at checkout; Tokologue does not process payments or arrange delivery |
+| Checkout details | 1) Your details (name, WhatsApp number) 2) Fulfillment (delivery/collection based on shop config) + required delivery details → Review → Place order | No OTP/SMS/phone verification. WhatsApp number is required and normalized (Kenyan `07/01` and international formats). |
+| WhatsApp number | Clear label and international-format guidance | Seller may use it to contact the customer about the order. Number is not public. Seller-initiated, manual WhatsApp only (no API/auto-send). |
+| Delivery vs collection | Only methods enabled by the shop are shown | Delivery details required when delivery is selected. No delivery zones/fees invented. |
+| Delivery fee | Delivery fee is not configured in Tokologue | Do not show delivery as free. Message: seller confirms any delivery charge before fulfillment. Collection has no invented fee. |
+| Price or availability changed | Blocking message listing what changed; customer must **explicitly acknowledge updated prices** to continue | Backend is authoritative (`PRICE_CHANGED`); frontend shows updated prices and retries only after acknowledgement. Never silently accept changed prices. |
+| Shop closed/expired/unavailable | Clear "not accepting orders" message; cart kept | Submit disabled/blocked with visible reason |
+| Submit | Button locked while submitting, stable idempotency key per attempt | Network/timeout retry reuses same idempotency key; no duplicate order on retry. Cart cleared only after confirmed success. |
+| Confirmation | In-session confirmation: order reference, shop, submitted summary, status Pending | No public order-lookup endpoint, no anonymous PII lookup, no tracking token/page. Confirmation is shown after successful submit; refresh does not expose an insecure lookup. |
 
 ### 8.10 Customer: guest tracking **[PHASE 9, spec only]**
 
@@ -883,7 +884,7 @@ The agent must **not** decide these. It keeps working to the stated interim and 
 | 2 | What should the signed-out root (`/`) be before and after discovery (Phase 6)? | Keep redirect to `/auth` until Phase 6; the directory then takes over `/` or `/discover` |
 | 3 | Wishlist for customers without accounts (PRD allows entries; no accounts exist): where is it stored and how is it shown? | Not designed, not built |
 | 4 | Delivery-fee presentation and whether seller quoting is supported (PRD open decision) | Follow PRD §7 wording: show fee separately from subtotal, or "agreed separately" |
-| 5 | Phone number format and OTP provider/limits | Provider-neutral UI; `type="tel"`; no hard-coded country rules |
+| 5 | WhatsApp/phone number format | `type="tel"`; accept Kenyan local and international formats; normalize server-side; no OTP provider |
 | 6 | Does the public data layer expose Temporarily closed shops to customers? | If not, show nothing special; do not change the database from a front-end task |
 | 7 | Add Radix primitives (shadcn-style) for dialogs/menus, or keep native `<dialog>` and local components? | Native and local (lighter) |
 | 8 | Downscale large images in the browser before upload? | Not done; consider after measuring real upload sizes |

@@ -1,0 +1,1 @@
+select public.normalize_whatsapp_number('  +254 712 345 678  ');

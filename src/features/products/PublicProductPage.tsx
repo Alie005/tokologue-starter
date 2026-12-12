@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ImageOff } from 'lucide-react'
+import { ImageOff, ShoppingBag } from 'lucide-react'
 import { errorClasses } from '../auth/styles'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { useCart } from '../cart/cartContext'
 import { ShopContactLinks } from '../shops/ShopContactLinks'
 import { usePublicShop } from '../shops/useShops'
 import { formatKes } from './money'
@@ -53,6 +55,44 @@ export function PublicProductPage() {
   const availabilityLabel =
     publicAvailabilityLabel(selectedVariantAvailability) ?? publicAvailabilityLabel(productAvailability)
   const effectivePriceMinor = selectedVariant?.priceMinor ?? product?.priceMinor ?? 0
+  const shop = shopQuery.data ?? null
+  const { cart, addItem } = useCart()
+  const [cartNotice, setCartNotice] = useState<string | null>(null)
+  const [confirmReplace, setConfirmReplace] = useState(false)
+
+  function handleAddToCart(options?: { replace?: boolean }) {
+    if (!product || !shop) return
+    if (variants.length > 0 && !selectedVariant) {
+      setCartNotice('Select an option before adding this product to your cart.')
+      return
+    }
+    const availability = variants.length > 0 ? selectedVariantAvailability : productAvailability
+    if (availability && !availability.isAvailable) {
+      setCartNotice('This item is currently out of stock.')
+      return
+    }
+    const result = addItem(
+      {
+        shopSlug: slug,
+        shopName: shop.name,
+        productId: product.id,
+        variantId: selectedVariant?.id ?? null,
+        title: product.title,
+        variantName: selectedVariant?.name ?? null,
+        variantAttributes: selectedVariant?.attributes ?? {},
+        unitPriceMinor: selectedVariant?.priceMinor ?? product.priceMinor,
+        quantity: 1,
+        imagePath: selectedImage?.storagePath ?? images.find((image) => image.isPrimary)?.storagePath ?? images[0]?.storagePath ?? null,
+      },
+      options,
+    )
+    if (result.status === 'needs-confirmation') {
+      setConfirmReplace(true)
+      return
+    }
+    setConfirmReplace(false)
+    setCartNotice(`Added to cart for ${shop.name}.`)
+  }
 
   if (productQuery.isLoading) {
     return (
@@ -103,7 +143,6 @@ export function PublicProductPage() {
   }
 
   const categories = [product.platformCategoryName, product.shopCategoryName].filter(Boolean)
-  const shop = shopQuery.data ?? null
   const isTemporarilyClosed = shop?.status === 'temporarily_closed'
   const isExpired = Boolean(shop?.isExpired)
   const cannotAcceptOrders = isTemporarilyClosed || isExpired
@@ -246,8 +285,28 @@ export function PublicProductPage() {
               ? isTemporarilyClosed
                 ? 'This shop is temporarily closed, so please check back later. Tokologue does not take payment or arrange delivery.'
                 : "This shop's selling plan has expired, so please check back later. Tokologue does not take payment or arrange delivery."
-              : 'To buy, contact this shop using the contact links. Tokologue does not take payment or arrange delivery.'}
+              : 'Prices and availability are confirmed at checkout. Tokologue does not take payment or arrange delivery.'}
           </p>
+
+          {!cannotAcceptOrders ? (
+            <div className="mt-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => handleAddToCart()}
+                disabled={Boolean((selectedVariant ? selectedVariantAvailability : productAvailability) && !(selectedVariant ? selectedVariantAvailability : productAvailability)?.isAvailable)}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ShoppingBag size={16} aria-hidden="true" />
+                Add to cart
+              </button>
+              {cartNotice ? <p role="status" className="text-sm text-green-700">{cartNotice}</p> : null}
+              {cart && cart.shopSlug === slug && cart.items.length > 0 ? (
+                <Link to="/cart" className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas">
+                  View cart ({cart.items.reduce((sum, item) => sum + item.quantity, 0)})
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </section>
       </div>
 
@@ -288,6 +347,17 @@ export function PublicProductPage() {
           </ul>
         </section>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmReplace}
+        title="Replace cart?"
+        description={`Your cart has items from ${cart?.shopName ?? 'another shop'}. You can only order from one shop at a time. Replace the cart with this item from ${shop?.name ?? 'this shop'}?`}
+        confirmLabel="Replace cart"
+        cancelLabel="Keep current cart"
+        variant="danger"
+        onConfirm={() => handleAddToCart({ replace: true })}
+        onCancel={() => setConfirmReplace(false)}
+      />
     </div>
   )
 }

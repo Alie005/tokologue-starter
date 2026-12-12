@@ -94,16 +94,17 @@ staging verification.
 
 **Exit criteria:** customers can find and browse public products without an account.
 
-## Phase 7 — Cart, checkout and OTP
+## Phase 7 — Cart, checkout and order creation
 - Single-shop cart.
 - Quantity and variant handling.
 - Checkout revalidation.
-- Phone OTP verification.
-- Fulfilment details and order notes.
+- Customer name and WhatsApp number (validated/normalized; no OTP or SMS verification). WhatsApp contact is seller-initiated and manually sent; no WhatsApp Business API or automated sending.
+- Fulfilment details and order notes (delivery/collection as configured by the shop; delivery fees are not configured — seller confirms any charge).
 - Idempotent guest order submission.
-- Private tracking link generation.
+- In-session confirmation only (order reference returned from submission). No tracking token, tracking page, or anonymous order-reference lookup in Phase 7.
+- Checkout does not reserve or deduct inventory; deduction occurs on seller acceptance in Phase 8.
 
-**Exit criteria:** verified guest can submit a valid order and receive a private tracking link.
+**Exit criteria:** guest can submit a valid order and receive an in-session confirmation with the order reference. No inventory is reserved or deducted at submission.
 
 ## Phase 8 — Order management
 - Seller order list and filters.
@@ -158,7 +159,7 @@ staging verification.
 
 - Seller A cannot access Seller B's private records.
 - Unpublished or unlisted content is excluded from global discovery.
-- Customer cannot submit an order without verified phone number.
+- Customer cannot submit an order without a valid customer name and WhatsApp number (no OTP/SMS verification).
 - Cart prices and availability are revalidated at checkout.
 - Duplicate order submission does not create duplicate orders.
 - Seller acceptance deducts stock once.
@@ -166,7 +167,7 @@ staging verification.
 - Multi-item acceptance fails entirely if any tracked item is unavailable.
 - Cancellation restores stock at most once.
 - Historical order snapshots do not change after product edits.
-- Guest tracking token cannot access another order.
+- Guest tracking token cannot access another order (Phase 9).
 - Expired subscription does not delete shop or order records.
 - Webhook retries do not duplicate billing effects.
 - Moderation and admin actions are audited.

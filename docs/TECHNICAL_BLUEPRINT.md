@@ -57,7 +57,7 @@ Supabase responsibilities:
 - PostgreSQL: authoritative business data and transactional operations.
 - Auth: seller authentication.
 - Storage: product images and approved evidence uploads.
-- Edge Functions: OTP orchestration, guest tracking token handling, subscription webhooks and sensitive workflows where appropriate.
+- Edge Functions: subscription webhooks, guest tracking token handling (Phase 9) and sensitive workflows where appropriate. No OTP orchestration.
 
 Never expose a service-role key in frontend code.
 
@@ -70,7 +70,7 @@ Expected domains/entities include:
 - Categories, products, images and variants.
 - Inventory items and inventory events.
 - Orders, order items, status events and cancellation requests.
-- Guest tracking tokens.
+- Guest tracking tokens (Phase 9).
 - Wishlist entries.
 - Complaints, evidence, events and appeals.
 - Moderation actions and audit events.
@@ -84,17 +84,16 @@ Define the final schema incrementally in migrations. Do not create every table i
 - RLS policies must prevent cross-seller access.
 - Public reads expose only published, customer-safe shop/product information.
 - Admin access must use explicit roles and least privilege.
-- Guest tracking must validate a high-entropy token server-side and return only the relevant order's safe tracking view.
+- Guest tracking must validate a high-entropy token server-side and return only the relevant order's safe tracking view (Phase 9; no anonymous order-reference lookup).
 
 ## 7. Critical workflows
 
 ### Order submission
-1. Verify customer phone OTP.
+1. Validate customer name and WhatsApp number (normalized; no OTP/SMS verification; seller-initiated manual WhatsApp only, no WhatsApp Business API/auto-send).
 2. Validate shop can accept orders.
 3. Revalidate products, variants, prices and availability.
-4. Create immutable order and item snapshots.
-5. Create a unique tracking token; store its hash.
-6. Return the order reference and one-time tracking URL.
+4. Create immutable order and item snapshots. Do not reserve or deduct inventory at submission; deduction occurs on seller acceptance (Phase 8).
+5. Return the order reference for in-session confirmation only. No anonymous order-reference lookup, tracking token, or tracking URL in Phase 7 (tracking token/URL is Phase 9).
 
 ### Order acceptance
 1. Verify seller ownership and order state.
@@ -143,14 +142,14 @@ Define the final schema incrementally in migrations. Do not create every table i
 - Automated checks for type safety, lint and build.
 - Tests for transactional and authorization-sensitive workflows.
 - Backups and a documented restore process before production.
-- Monitoring for server errors, failed webhooks and OTP issues.
+- Monitoring for server errors, failed webhooks and checkout errors.
 - Keep external provider integrations behind clear service boundaries.
 
 ## 11. Architecture decisions to preserve
 
 1. Modular monolith, not microservices.
 2. Supabase/PostgreSQL as the initial backend.
-3. Guest checkout and guest tracking; no customer accounts.
+3. Guest checkout (Phase 7) and guest tracking (Phase 9); no customer accounts.
 4. No Tokologue product payment processing.
 5. No delivery-provider integration.
 6. No automated order notifications by email, SMS or WhatsApp.

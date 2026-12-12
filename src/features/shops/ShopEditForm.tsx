@@ -16,6 +16,8 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [socialLinks, setSocialLinks] = useState<SocialLinks>({})
+  const [deliveryEnabled, setDeliveryEnabled] = useState(false)
+  const [collectionEnabled, setCollectionEnabled] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -23,6 +25,8 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
       setName(shopQuery.data.name)
       setDescription(shopQuery.data.description ?? '')
       setSocialLinks(shopQuery.data.socialLinks ?? {})
+      setDeliveryEnabled(Boolean(shopQuery.data.fulfillmentMethods?.delivery))
+      setCollectionEnabled(Boolean(shopQuery.data.fulfillmentMethods?.collection))
     }
   }, [shopQuery.data])
 
@@ -39,12 +43,18 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
       return
     }
 
+    if (!deliveryEnabled && !collectionEnabled) {
+      setErrorMessage('Select at least one fulfillment option (delivery or collection).')
+      return
+    }
+
     try {
       const updatedShop = await updateShop.mutateAsync({
         shopId,
         name: trimmedName,
         description: description.trim() ? description : null,
         socialLinks,
+        fulfillmentMethods: { delivery: deliveryEnabled, collection: collectionEnabled },
       })
       onSaved(updatedShop)
     } catch (error) {
@@ -164,6 +174,25 @@ export function ShopEditForm({ shopId, onClose, onSaved }: ShopEditFormProps) {
                 />
               </div>
             ))}
+          </fieldset>
+
+          <fieldset className="space-y-3 rounded-xl border border-line bg-white p-4">
+            <legend className={`${labelClasses} mb-1`}>Fulfillment options</legend>
+            <p className="text-xs text-muted">Choose how customers can receive orders from this shop. You can offer one or both.</p>
+            <label className="flex min-h-11 items-start gap-3 text-sm text-ink">
+              <input type="checkbox" checked={collectionEnabled} onChange={(e) => setCollectionEnabled(e.target.checked)} disabled={updateShop.isPending} className="mt-0.5 h-5 w-5 accent-brand" />
+              <span>
+                <span className="block font-medium">Collection</span>
+                <span className="block text-xs text-muted">Customers collect the order from you.</span>
+              </span>
+            </label>
+            <label className="flex min-h-11 items-start gap-3 text-sm text-ink">
+              <input type="checkbox" checked={deliveryEnabled} onChange={(e) => setDeliveryEnabled(e.target.checked)} disabled={updateShop.isPending} className="mt-0.5 h-5 w-5 accent-brand" />
+              <span>
+                <span className="block font-medium">Delivery</span>
+                <span className="block text-xs text-muted">You arrange delivery with the customer. Any delivery charge is confirmed by you before fulfillment (Tokologue does not calculate delivery fees).</span>
+              </span>
+            </label>
           </fieldset>
 
           {errorMessage ? (

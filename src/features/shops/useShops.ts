@@ -16,6 +16,11 @@ export type ShopStatus =
   | 'suspended'
   | 'deleted'
 
+export interface ShopFulfillmentMethods {
+  delivery: boolean
+  collection: boolean
+}
+
 export interface ShopRecord {
   id: string
   sellerAccountId: string
@@ -24,6 +29,7 @@ export interface ShopRecord {
   status: ShopStatus
   description: string | null
   socialLinks?: SocialLinks
+  fulfillmentMethods?: ShopFulfillmentMethods
   publishedAt?: string | null
   deletedAt?: string | null
 }
@@ -56,6 +62,7 @@ interface RawShop {
   status: ShopStatus
   description: string | null
   social_links: SocialLinks | null
+  fulfillment_methods: { delivery?: boolean; collection?: boolean } | null
   published_at: string | null
   deleted_at: string | null
 }
@@ -69,6 +76,10 @@ function mapShop(raw: RawShop): ShopRecord {
     status: raw.status,
     description: raw.description,
     socialLinks: raw.social_links ?? {},
+    fulfillmentMethods: {
+      delivery: Boolean(raw.fulfillment_methods?.delivery),
+      collection: Boolean(raw.fulfillment_methods?.collection),
+    },
     publishedAt: raw.published_at ?? null,
     deletedAt: raw.deleted_at ?? null,
   }
@@ -128,7 +139,7 @@ export function useShop(shopId: string) {
 
       const { data, error } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .eq('id', shopId)
         .maybeSingle()
 
@@ -164,7 +175,7 @@ export function useShops(sellerAccountId: string) {
 
       const { data, error } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .eq('seller_account_id', sellerAccountId)
         .neq('status', 'deleted')
         .order('name', { ascending: true })
@@ -195,7 +206,7 @@ export function useShopBySlug(sellerAccountId: string, slug: string) {
 
       const { data, error } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .eq('seller_account_id', sellerAccountId)
         .eq('slug', slug)
         .maybeSingle()
@@ -237,7 +248,7 @@ export function useCreateShop() {
           name: trimmedName,
           status: 'draft',
         })
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .single()
 
       if (error) {
@@ -260,6 +271,7 @@ export interface UpdateShopInput {
   name: string
   description: string | null
   socialLinks?: SocialLinks
+  fulfillmentMethods?: { delivery: boolean; collection: boolean }
 }
 
 export interface PublishShopInput {
@@ -272,7 +284,7 @@ export function useUpdateShop() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ shopId, name, description, socialLinks }: UpdateShopInput): Promise<ShopRecord> => {
+    mutationFn: async ({ shopId, name, description, socialLinks, fulfillmentMethods }: UpdateShopInput): Promise<ShopRecord> => {
       if (!userId) {
         throw new Error('You must be signed in to edit a shop.')
       }
@@ -289,13 +301,14 @@ export function useUpdateShop() {
         name: trimmedName,
         description: description?.trim() ? description : null,
         ...(socialLinks === undefined ? {} : { social_links: normalizeSocialLinks(socialLinks) }),
+        ...(fulfillmentMethods === undefined ? {} : { fulfillment_methods: fulfillmentMethods }),
       }
 
       const { data, error } = await supabase
         .from('shops')
         .update(update)
         .eq('id', shopId)
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .single()
 
       if (error) {
@@ -336,7 +349,7 @@ export function useUpdateShopStatus() {
         .from('shops')
         .update({ status })
         .eq('id', shopId)
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .maybeSingle()
 
       if (error) throw error
@@ -443,7 +456,7 @@ export function usePublishShop() {
         .update({ status: 'published' })
         .eq('id', shopId)
         .eq('status', 'draft')
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .maybeSingle()
 
       if (error) {
@@ -455,7 +468,7 @@ export function usePublishShop() {
 
       const { data: currentData, error: currentError } = await supabase
         .from('shops')
-        .select('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+        .select('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
         .eq('id', shopId)
         .maybeSingle()
 

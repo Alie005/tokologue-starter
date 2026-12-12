@@ -19,11 +19,15 @@ import { NotFoundPage } from './app/NotFoundPage'
 import { titleForPath, useDocumentTitle } from './lib/useDocumentTitle'
 import { RouteProgress } from './components/feedback/RouteProgress'
 import { ToastProvider } from './components/feedback/ToastProvider'
+import { CartProvider } from './features/cart/cartContext'
 
 // Route-level code splitting: heavy seller/public pages load on demand.
 const DiscoverPage = lazy(() => import('./features/discovery/DiscoverPage').then((m) => ({ default: m.DiscoverPage })))
 const PublicShopPage = lazy(() => import('./features/shops/PublicShopPage').then((m) => ({ default: m.PublicShopPage })))
 const PublicProductPage = lazy(() => import('./features/products/PublicProductPage').then((m) => ({ default: m.PublicProductPage })))
+const CartPage = lazy(() => import('./features/cart/CartPage').then((m) => ({ default: m.CartPage })))
+const CheckoutPage = lazy(() => import('./features/checkout/CheckoutPage').then((m) => ({ default: m.CheckoutPage })))
+const OrderConfirmationPage = lazy(() => import('./features/orders/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage })))
 const ProductCataloguePage = lazy(() => import('./features/products/ProductCataloguePage').then((m) => ({ default: m.ProductCataloguePage })))
 const ProductDetailPage = lazy(() => import('./features/products/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })))
 const ProductIndexRedirect = lazy(() => import('./features/products/ProductDetailPage').then((m) => ({ default: m.ProductIndexRedirect })))
@@ -51,15 +55,19 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <RouteChangeHandler />
-      <RouteProgress />
-      <Suspense fallback={<BrandLoader inline />}>
-      <Routes>
-        <Route element={<StorefrontLayout />}>
-          <Route path="/discover" element={<DiscoverPage />} />
-          <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
-          <Route path="/shop/:slug" element={<PublicShopPage />} />
-        </Route>
+      <CartProvider>
+        <RouteChangeHandler />
+        <RouteProgress />
+        <Suspense fallback={<BrandLoader inline />}>
+        <Routes>
+          <Route element={<StorefrontLayout />}>
+            <Route path="/discover" element={<DiscoverPage />} />
+            <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
+            <Route path="/shop/:slug" element={<PublicShopPage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/order/confirmation" element={<OrderConfirmationPage />} />
+          </Route>
         <Route element={<AuthLayout />}>
           <Route element={<AuthRoute />}>
             <Route path="/auth" element={<AuthScreen />} />
@@ -97,8 +105,9 @@ export default function App() {
         </Route>
         <Route path="/" element={<IndexRedirect />} />
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-      </Suspense>
+        </Routes>
+        </Suspense>
+      </CartProvider>
     </ToastProvider>
   )
 }

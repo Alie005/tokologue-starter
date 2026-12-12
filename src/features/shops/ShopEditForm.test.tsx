@@ -28,6 +28,7 @@ const existingShop: ShopRecord = {
   slug: 'corner-shop',
   status: 'draft',
   description: 'A neighborhood shop',
+  fulfillmentMethods: { delivery: true, collection: false },
 }
 
 beforeEach(() => {
@@ -77,6 +78,7 @@ describe('ShopEditForm', () => {
       name: 'Corner Market',
       description: 'A neighborhood shop',
       socialLinks: {},
+      fulfillmentMethods: { delivery: true, collection: false },
     })
     expect(onSaved).toHaveBeenCalledWith(updatedShop)
   })
@@ -94,6 +96,7 @@ describe('ShopEditForm', () => {
       name: 'Corner Shop',
       description: null,
       socialLinks: {},
+      fulfillmentMethods: { delivery: true, collection: false },
     })
   })
 
@@ -116,7 +119,21 @@ describe('ShopEditForm', () => {
       name: 'Corner Shop',
       description: 'A neighborhood shop',
       socialLinks: { instagram: 'instagram.com/new-shop', whatsapp: '' },
+      fulfillmentMethods: { delivery: true, collection: false },
     })
+  })
+
+  it('requires at least one fulfillment option before saving', async () => {
+    const user = userEvent.setup()
+    render(<ShopEditForm shopId="shop-1" onClose={vi.fn()} onSaved={vi.fn()} />)
+
+    await user.click(screen.getByRole('checkbox', { name: /Delivery/ }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Select at least one fulfillment option (delivery or collection).',
+    )
+    expect(mutateAsync).not.toHaveBeenCalled()
   })
 
   it('validates a blank shop name before saving', async () => {

@@ -206,7 +206,7 @@ describe('useCreateShop', () => {
       name: 'Corner Shop',
       status: 'draft',
     })
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
     expect(createdShop).toEqual({
       id: 'shop-1',
       sellerAccountId: 'account-1',
@@ -215,6 +215,7 @@ describe('useCreateShop', () => {
       status: 'draft',
       description: null,
       socialLinks: {},
+      fulfillmentMethods: { delivery: false, collection: false },
       publishedAt: null,
       deletedAt: null,
     })
@@ -271,7 +272,7 @@ describe('useShop', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fromMock).toHaveBeenCalledWith('shops')
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
     expect(eq).toHaveBeenCalledWith('id', 'shop-1')
     expect(result.current.data).toEqual({
       id: 'shop-1',
@@ -281,6 +282,7 @@ describe('useShop', () => {
       status: 'draft',
       description: 'A neighborhood shop',
       socialLinks: {},
+      fulfillmentMethods: { delivery: false, collection: false },
       publishedAt: null,
       deletedAt: null,
     })
@@ -321,7 +323,7 @@ describe('useShopBySlug', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fromMock).toHaveBeenCalledWith('shops')
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
     expect(eq).toHaveBeenNthCalledWith(1, 'seller_account_id', 'account-2')
     expect(eq).toHaveBeenNthCalledWith(2, 'slug', 'corner-shop')
     expect(result.current.data).toMatchObject({
@@ -403,7 +405,7 @@ describe('useShops', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(fromMock).toHaveBeenCalledWith('shops')
     expect(select).toHaveBeenCalledWith(
-      'id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at',
+      'id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at',
     )
     expect(eq).toHaveBeenCalledWith('seller_account_id', 'account-2')
     expect(neq).toHaveBeenCalledWith('status', 'deleted')
@@ -417,6 +419,7 @@ describe('useShops', () => {
         status: 'published',
         description: 'A neighborhood shop',
         socialLinks: {},
+        fulfillmentMethods: { delivery: false, collection: false },
         publishedAt: null,
         deletedAt: null,
       },
@@ -428,6 +431,7 @@ describe('useShops', () => {
         status: 'draft',
         description: null,
         socialLinks: {},
+        fulfillmentMethods: { delivery: false, collection: false },
         publishedAt: null,
         deletedAt: null,
       },
@@ -477,7 +481,7 @@ describe('useUpdateShop', () => {
 
     expect(update).toHaveBeenCalledWith({ name: 'New Name', description: null })
     expect(eq).toHaveBeenCalledWith('id', 'shop-1')
-    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, published_at, deleted_at')
+    expect(select).toHaveBeenCalledWith('id, seller_account_id, name, slug, status, description, social_links, fulfillment_methods, published_at, deleted_at')
     expect(updatedShopRecord).toMatchObject({
       id: 'shop-1',
       sellerAccountId: 'account-1',

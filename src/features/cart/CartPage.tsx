@@ -1,0 +1,108 @@
+import { Link } from 'react-router-dom'
+import { ArrowLeft, ShoppingBag, Trash2 } from 'lucide-react'
+import { formatKes } from '../products/money'
+import { publicShopPath } from '../shops/publicShopUrl'
+import { cartLineLabel } from './cart'
+import { useCart } from './cartContext'
+
+export function CartPage() {
+  const { cart, summary, setQuantity, removeItem, clearCart } = useCart()
+
+  if (!cart || cart.items.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">Cart</h1>
+        <section className="mt-6 rounded-2xl border border-line bg-white p-8 text-center shadow-soft">
+          <ShoppingBag size={32} className="mx-auto text-muted" aria-hidden="true" />
+          <p className="mt-3 text-base font-medium text-ink">Your cart is empty</p>
+          <p className="mt-1 text-sm text-muted">Browse products and add items when you are ready.</p>
+          <Link to="/discover?tab=products" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
+            Discover products
+          </Link>
+        </section>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <Link to={publicShopPath(cart.shopSlug)} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-dark hover:underline">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to {cart.shopName}
+      </Link>
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Cart</h1>
+          <p className="mt-1 text-sm text-muted">
+            From <Link to={publicShopPath(cart.shopSlug)} className="font-semibold text-brand-dark hover:underline">{cart.shopName}</Link>. One shop per order.
+          </p>
+        </div>
+        <button type="button" onClick={clearCart} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas">
+          Clear cart
+        </button>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
+        <section aria-label="Cart items" className="rounded-2xl border border-line bg-white shadow-soft">
+          <ul className="divide-y divide-line">
+            {cart.items.map((item) => (
+              <li key={item.lineId} className="p-4 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink">{cartLineLabel(item)}</p>
+                    <p className="mt-1 text-sm text-muted">{formatKes(item.unitPriceMinor)} each</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-muted">
+                      <span className="sr-only">Quantity for {cartLineLabel(item)}</span>
+                      <select
+                        value={item.quantity}
+                        onChange={(e) => setQuantity(item.lineId, Number(e.target.value))}
+                        className="min-h-11 rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink"
+                      >
+                        {Array.from({ length: 99 }, (_, i) => i + 1).map((n) => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="w-24 text-right text-sm font-semibold text-ink">{formatKes(item.unitPriceMinor * item.quantity)}</p>
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.lineId)}
+                      aria-label={`Remove ${cartLineLabel(item)}`}
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-muted hover:bg-canvas hover:text-red-700"
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <aside className="rounded-2xl border border-line bg-white p-5 shadow-soft h-fit">
+          <h2 className="text-base font-semibold text-ink">Order summary</h2>
+          <dl className="mt-4 space-y-2 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-muted">Items</dt>
+              <dd className="text-ink">{summary.itemCount}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 border-t border-line pt-2">
+              <dt className="font-medium text-ink">Subtotal</dt>
+              <dd className="font-semibold text-ink">{formatKes(summary.subtotalMinor)}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-xs leading-5 text-muted">
+            Prices and availability are confirmed at checkout. Tokologue does not process payments or arrange delivery.
+          </p>
+          <Link
+            to="/checkout"
+            className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+          >
+            Continue to checkout
+          </Link>
+        </aside>
+      </div>
+    </div>
+  )
+}

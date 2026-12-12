@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Store } from 'lucide-react'
+import { ShoppingBag, Store } from 'lucide-react'
 import { useAuth } from '../../features/auth/auth-context'
+import { useCart } from '../../features/cart/cartContext'
 
 function discoveryLinkClass(isActive: boolean): string {
   return `inline-flex min-h-11 items-center rounded-full px-3.5 py-2 text-sm font-semibold transition sm:px-4 ${
@@ -13,6 +14,7 @@ function discoveryLinkClass(isActive: boolean): string {
 export function StorefrontLayout() {
   const { status } = useAuth()
   const location = useLocation()
+  const { summary } = useCart()
   const isDiscoverPath = location.pathname === '/discover'
   const isShopsTab = isDiscoverPath && new URLSearchParams(location.search).get('tab') === 'shops'
   const isSignedIn = status === 'signed-in'
@@ -45,7 +47,19 @@ export function StorefrontLayout() {
             </NavLink>
           </nav>
 
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              to="/cart"
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-white text-ink transition hover:bg-canvas"
+              aria-label={summary.itemCount > 0 ? `Cart, ${summary.itemCount} items` : 'Cart'}
+            >
+              <ShoppingBag size={18} aria-hidden="true" />
+              {summary.itemCount > 0 ? (
+                <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                  {summary.itemCount > 99 ? '99+' : summary.itemCount}
+                </span>
+              ) : null}
+            </Link>
             {isSignedIn ? (
               <Link
                 to="/workspace"

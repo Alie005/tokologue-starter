@@ -95,6 +95,7 @@ describe('usePublishShop', () => {
       status: 'published',
       description: 'A neighborhood shop',
       socialLinks: {},
+      fulfillmentMethods: { delivery: false, collection: false },
       publishedAt: null,
       deletedAt: null,
     })

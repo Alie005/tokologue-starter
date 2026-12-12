@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DiscoverPage } from './DiscoverPage'
@@ -185,5 +186,53 @@ describe('DiscoverPage', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Products could not be loaded')
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('preserves the shared search and product filters when switching tabs and back', async () => {
+    const user = userEvent.setup()
+    state.products = [baseProduct]
+    state.productsTotalCount = 1
+    state.shops = [{
+      slug: 'corner-shop',
+      name: 'Corner Shop',
+      description: 'A neighborhood shop',
+      status: 'published',
+      publishedAt: '2026-12-01T00:00:00Z',
+      productCount: 3,
+      isExpired: false,
+    }]
+    state.shopsTotalCount = 1
+
+    renderPage('/discover?q=tote&category=category-1&sort=price_asc')
+
+    await user.click(screen.getByRole('link', { name: 'Shops' }))
+
+    expect(state.lastShopFilters).toMatchObject({ search: 'tote', page: 0, enabled: true })
+    expect(screen.getByLabelText('Search shops')).toHaveValue('tote')
+    expect(screen.queryByLabelText('Category')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Products' }))
+
+    expect(state.lastProductFilters).toMatchObject({
+      search: 'tote',
+      platformCategoryId: 'category-1',
+      sort: 'price_asc',
+      page: 0,
+      enabled: true,
+    })
+    expect(screen.getByLabelText('Search products and shops')).toHaveValue('tote')
+    expect(screen.getByLabelText('Category')).toHaveValue('category-1')
+  })
+
+  it('collapses browse tools by default and opens them when filters are active', () => {
+    renderPage('/discover')
+
+    expect(screen.getByText('Browse tools').closest('details')?.open).toBe(false)
+  })
+
+  it('opens browse tools on load when the URL carries active filters', () => {
+    renderPage('/discover?q=tote')
+
+    expect(screen.getByText('Browse tools').closest('details')?.open).toBe(true)
   })
 })

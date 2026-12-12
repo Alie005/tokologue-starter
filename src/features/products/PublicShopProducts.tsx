@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ImageOff, LayoutGrid, LayoutList, Search } from 'lucide-react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { catalogueSortOptions } from './catalogue'
+import { CataloguePagination } from './CataloguePagination'
 import { formatKes } from './money'
 import { publicAvailabilityLabel } from './inventory'
 import { usePublicAvailability } from './useInventory'
@@ -206,7 +207,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-ink group-hover:text-brand-dark">{product.title}</span>
+                    <span className="line-clamp-2 font-medium text-ink group-hover:text-brand-dark">{product.title}</span>
                     <span className="mt-0.5 block text-xs text-muted">
                       {[product.platformCategoryName, product.shopCategoryName].filter(Boolean).join(' · ')}
                       {product.variantCount > 0 ? ' · Options available' : ''}
@@ -227,25 +228,13 @@ export function PublicShopProducts({ slug }: { slug: string }) {
       )}
 
       {totalPages > 1 ? (
-        <div className="mt-5 flex items-center justify-between">
-          <button
-            type="button"
-            disabled={page === 0}
-            onClick={() => setPage((current) => Math.max(0, current - 1))}
-            className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-40"
-          >
-            Previous
-          </button>
-          <p className="text-sm text-muted">Page {page + 1} of {totalPages}</p>
-          <button
-            type="button"
-            disabled={page >= totalPages - 1}
-            onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
-            className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-40"
-          >
-            Next
-          </button>
-        </div>
+        <CataloguePagination
+          page={page}
+          totalPages={totalPages}
+          isFetching={catalogueQuery.isFetching}
+          onPrevious={() => setPage((current) => Math.max(0, current - 1))}
+          onNext={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+        />
       ) : null}
     </section>
   )

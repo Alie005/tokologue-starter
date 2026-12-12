@@ -5,6 +5,7 @@ import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { formatKes } from '../products/money'
 import { getProductErrorMessage } from '../products/productErrors'
 import { usePlatformCategories } from '../products/useCategories'
+import { CataloguePagination } from '../products/CataloguePagination'
 import { useSignedImageUrls } from '../products/useProducts'
 import { publicProductPath, publicShopPath } from '../shops/publicShopUrl'
 import {
@@ -60,6 +61,13 @@ export function DiscoverPage() {
   useEffect(() => {
     setSearchInput(query)
   }, [query])
+
+  const [browseToolsOpen, setBrowseToolsOpen] = useState(() => Boolean(query.trim()))
+  useEffect(() => {
+    if (query.trim() || platformCategoryId || sort !== 'newest') {
+      setBrowseToolsOpen(true)
+    }
+  }, [query, platformCategoryId, sort])
 
   const platformCategoriesQuery = usePlatformCategories()
   const productsQuery = useDiscoveryProducts({
@@ -124,8 +132,7 @@ export function DiscoverPage() {
           Find products and shops
         </h1>
         <p className="mt-3 text-sm leading-6 text-muted md:text-base">
-          Browse published shops and products. Contact a shop directly to buy â€” Tokologue does not
-          process payments or arrange delivery.
+          Browse published shops and products.
         </p>
       </header>
 
@@ -142,7 +149,7 @@ export function DiscoverPage() {
           Products
         </Link>
         <Link
-          to={`/discover?${paramsWith({ tab: 'shops', page: null, category: null, sort: null }).toString()}`}
+          to={`/discover?${paramsWith({ tab: 'shops', page: null }).toString()}`}
           aria-current={tab === 'shops' ? 'page' : undefined}
           className={`inline-flex min-h-11 items-center rounded-full px-4 py-2 text-sm font-semibold transition ${
             tab === 'shops'
@@ -154,7 +161,16 @@ export function DiscoverPage() {
         </Link>
       </nav>
 
-      <form onSubmit={handleSearch} role="search" className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto]">
+      <details
+        open={browseToolsOpen}
+        onToggle={(event) => setBrowseToolsOpen(event.currentTarget.open)}
+        className="mt-5 rounded-2xl border border-line bg-white shadow-soft"
+      >
+        <summary className="flex min-h-11 cursor-pointer items-center px-4 py-1 text-sm font-semibold text-ink">
+          Browse tools
+        </summary>
+        <div className="space-y-3 px-4 pb-4">
+      <form onSubmit={handleSearch} role="search" className="grid gap-3 sm:grid-cols-[1fr_auto]">
         <div>
           <label className={labelClasses} htmlFor="discovery-search">
             {tab === 'products' ? 'Search products and shops' : 'Search shops'}
@@ -210,6 +226,8 @@ export function DiscoverPage() {
           </div>
         </div>
       ) : null}
+        </div>
+      </details>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted" role="status">
@@ -276,7 +294,11 @@ export function DiscoverPage() {
               return (
                 <li key={product.id}>
                   <article className="overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
-                    <Link to={publicProductPath(product.shopSlug, product.id)} className="group block">
+                    <Link
+                      to={publicProductPath(product.shopSlug, product.id)}
+                      state={{ fromDiscovery: searchParams.toString() ? `/discover?${searchParams.toString()}` : '/discover' }}
+                      className="group block"
+                    >
                       <div className="aspect-[4/3] bg-canvas">
                         {imageUrl ? (
                           <img src={imageUrl} alt={product.title} className="h-full w-full object-cover" loading="lazy" />
@@ -330,7 +352,7 @@ export function DiscoverPage() {
                     {shop.name.trim().charAt(0).toUpperCase() || <Store size={18} />}
                   </span>
                   <h2 className="min-w-0">
-                    <Link to={publicShopPath(shop.slug)} className="block truncate font-semibold text-ink hover:text-brand-dark">
+                    <Link to={publicShopPath(shop.slug)} className="line-clamp-2 font-semibold text-ink hover:text-brand-dark">
                       {shop.name}
                     </Link>
                   </h2>
@@ -354,25 +376,13 @@ export function DiscoverPage() {
       )}
 
       {totalPages > 1 ? (
-        <div className="mt-6 flex items-center justify-between">
-          <button
-            type="button"
-            disabled={page === 0}
-            onClick={() => updateParams({ page: page === 1 ? null : String(page - 1) })}
-            className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-40"
-          >
-            Previous
-          </button>
-          <p className="text-sm text-muted">Page {page + 1} of {totalPages}</p>
-          <button
-            type="button"
-            disabled={page >= totalPages - 1}
-            onClick={() => updateParams({ page: String(page + 1) })}
-            className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-40"
-          >
-            Next
-          </button>
-        </div>
+        <CataloguePagination
+          page={page}
+          totalPages={totalPages}
+          isFetching={activeQuery.isFetching}
+          onPrevious={() => updateParams({ page: page === 1 ? null : String(page - 1) })}
+          onNext={() => updateParams({ page: String(page + 1) })}
+        />
       ) : null}
     </div>
   )

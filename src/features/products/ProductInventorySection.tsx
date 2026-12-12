@@ -56,7 +56,7 @@ function InventoryEventHistory({ itemId }: { itemId: string }) {
     return <p className="mt-2 text-xs text-muted">No stock activity recorded yet.</p>
   }
   return (
-    <ul className="mt-2 space-y-1.5">
+    <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
       {events.map((event) => (
         <li key={event.id} className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
           <span className="font-semibold text-ink">{inventoryEventLabel(event)}</span>

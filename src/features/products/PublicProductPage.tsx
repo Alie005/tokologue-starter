@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { ImageOff, ShoppingBag } from 'lucide-react'
 import { errorClasses } from '../auth/styles'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
@@ -20,6 +20,12 @@ import {
 
 export function PublicProductPage() {
   const { slug = '', productId = '' } = useParams()
+  const location = useLocation()
+  const discoveryReturn = (location.state as { fromDiscovery?: unknown } | null)?.fromDiscovery
+  const backLink =
+    typeof discoveryReturn === 'string' && discoveryReturn.startsWith('/discover')
+      ? { to: discoveryReturn, label: '← Back to discovery' }
+      : { to: `/shop/${slug}`, label: '← Back to shop' }
   const productQuery = usePublicProduct(slug, productId)
   const imagesQuery = usePublicProductImages(slug, productId)
   const variantsQuery = usePublicProductVariants(slug, productId)
@@ -34,6 +40,7 @@ export function PublicProductPage() {
   const variants = variantsQuery.data ?? []
   const imageUrlsQuery = useSignedImageUrls(images.map((image) => image.storagePath))
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
+  const [failedImagePaths, setFailedImagePaths] = useState<ReadonlySet<string>>(new Set())
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
 
   const moreQuery = usePublicCatalogue(slug, { page: 0, pageSize: 5 })
@@ -113,7 +120,7 @@ export function PublicProductPage() {
   if (productQuery.isError) {
     return (
       <div className="mx-auto max-w-3xl">
-        <Link to={`/shop/${slug}`} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</Link>
+        <Link to={backLink.to} className="text-sm font-semibold text-brand-dark hover:underline">{backLink.label}</Link>
         <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
           <h1 className="text-xl font-semibold">Product unavailable</h1>
           <p className="mt-2 text-sm text-muted">This product could not be loaded right now.</p>
@@ -133,7 +140,7 @@ export function PublicProductPage() {
   if (!product) {
     return (
       <div className="mx-auto max-w-3xl">
-        <Link to={`/shop/${slug}`} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</Link>
+        <Link to={backLink.to} className="text-sm font-semibold text-brand-dark hover:underline">{backLink.label}</Link>
         <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
           <h1 className="text-xl font-semibold">Product not found</h1>
           <p className="mt-2 text-sm text-muted">This product isn't available right now.</p>
@@ -149,8 +156,8 @@ export function PublicProductPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link to={`/shop/${slug}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline">
-        ← Back to shop
+      <Link to={backLink.to} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline">
+        {backLink.label}
       </Link>
 
       {cannotAcceptOrders ? (
@@ -163,11 +170,14 @@ export function PublicProductPage() {
       <div className="mt-2 grid gap-6 md:grid-cols-2">
         <section aria-label="Product images">
           <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
-            {selectedImage && imageUrlsQuery.data?.[selectedImage.storagePath] ? (
+            {selectedImage && imageUrlsQuery.data?.[selectedImage.storagePath] && !failedImagePaths.has(selectedImage.storagePath) ? (
               <img
                 src={imageUrlsQuery.data[selectedImage.storagePath]}
                 alt={selectedImage.altText ?? product.title}
                 className="h-full w-full object-cover"
+                onError={() =>
+                  setFailedImagePaths((current) => new Set(current).add(selectedImage.storagePath))
+                }
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-muted">
@@ -190,8 +200,16 @@ export function PublicProductPage() {
                     aria-label={`View image ${images.indexOf(image) + 1}`}
                     className={`h-16 w-20 overflow-hidden rounded-xl border-2 bg-white ${isSelected ? 'border-brand' : 'border-line hover:border-brand/50'}`}
                   >
-                    {url ? (
-                      <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    {url && !failedImagePaths.has(image.storagePath) ? (
+                      <img
+                        src={url}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                        onError={() =>
+                          setFailedImagePaths((current) => new Set(current).add(image.storagePath))
+                        }
+                      />
                     ) : (
                       <span className="flex h-full items-center justify-center text-muted"><ImageOff size={16} aria-hidden="true" /></span>
                     )}
@@ -326,14 +344,22 @@ export function PublicProductPage() {
                 <li key={item.id}>
                   <Link to={`/shop/${slug}/products/${item.id}`} className="group block overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
                     <div className="aspect-[4/3] bg-canvas">
-                      {url ? (
-                        <img src={url} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+                      {url && !failedImagePaths.has(item.primaryImagePath ?? '') ? (
+                        <img
+                          src={url}
+                          alt={item.title}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                          onError={() =>
+                            setFailedImagePaths((current) => new Set(current).add(item.primaryImagePath ?? ''))
+                          }
+                        />
                       ) : (
                         <div className="flex h-full items-center justify-center text-muted"><ImageOff size={22} aria-hidden="true" /></div>
                       )}
                     </div>
                     <div className="p-3">
-                      <p className="truncate font-medium text-ink group-hover:text-brand-dark">{item.title}</p>
+                      <p className="line-clamp-2 font-medium text-ink group-hover:text-brand-dark">{item.title}</p>
                       <p className="mt-1 text-sm font-semibold text-ink">
                         {item.minVariantPriceMinor !== null && item.minVariantPriceMinor !== undefined
                           ? `From ${formatKes(item.minVariantPriceMinor)}`

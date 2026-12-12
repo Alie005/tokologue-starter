@@ -145,7 +145,7 @@ export function CategoryPanel({ shopId }: { shopId: string }) {
       ) : (categoriesQuery.data ?? []).length === 0 ? (
         <p className="mt-4 rounded-xl bg-canvas px-4 py-3 text-sm text-muted">No shop categories yet.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-line rounded-xl border border-line">
+        <ul className="mt-4 max-h-96 divide-y divide-line overflow-y-auto rounded-xl border border-line [scrollbar-gutter:stable]">
           {(categoriesQuery.data ?? []).map((category) => (
             <li key={category.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>

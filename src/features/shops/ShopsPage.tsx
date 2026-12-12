@@ -36,6 +36,7 @@ export function ShopsPage() {
     ? currentShopId
     : accountShops[0]?.id ?? ''
   const [search, setSearch] = useState('')
+  const [visibleCount, setVisibleCount] = useState(12)
   const [isCreatingShop, setIsCreatingShop] = useState(false)
   const [copiedShopId, setCopiedShopId] = useState<string | null>(null)
 
@@ -53,6 +54,8 @@ export function ShopsPage() {
     () => (shopsQuery.data ?? []).filter((shop) => shop.status !== 'deleted' && matchesSearch(shop, search)),
     [search, shopsQuery.data],
   )
+  const displayedShops = visibleShops.slice(0, visibleCount)
+  const hasMoreShops = visibleShops.length > displayedShops.length
   const hasSearch = search.trim().length > 0
 
   return (
@@ -129,7 +132,10 @@ export function ShopsPage() {
               className={`${inputClasses} pl-9`}
               placeholder="Search shops by name or URL slug"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setVisibleCount(12)
+              }}
               disabled={shopsQuery.isLoading || shopsQuery.isError}
             />
           </div>
@@ -170,7 +176,7 @@ export function ShopsPage() {
             )
           ) : (
             <ul className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {visibleShops.map((shop) => (
+              {displayedShops.map((shop) => (
                 <li key={shop.id} className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 shadow-soft">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
@@ -242,6 +248,20 @@ export function ShopsPage() {
               ))}
             </ul>
           )}
+          {hasMoreShops ? (
+            <div className="mt-4 flex items-center justify-center gap-3">
+              <p className="text-sm text-muted">
+                Showing {displayedShops.length} of {visibleShops.length} shops
+              </p>
+              <button
+                type="button"
+                onClick={() => setVisibleCount((current) => current + 12)}
+                className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+              >
+                Show more shops
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </div>

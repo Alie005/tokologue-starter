@@ -117,7 +117,7 @@ export function SellerLayout() {
           </button>
         </header>
 
-        <main tabIndex={-1} className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-8 outline-none md:px-9 md:py-10 lg:overflow-visible">
+        <main tabIndex={-1} className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-8 outline-none [scrollbar-gutter:stable] md:px-9 md:py-10 lg:overflow-visible">
           <Outlet />
         </main>
       </div>

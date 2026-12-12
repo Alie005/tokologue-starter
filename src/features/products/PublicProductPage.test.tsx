@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CartProvider } from '../cart/cartContext'
@@ -59,12 +59,12 @@ beforeEach(() => {
   state.error = null
 })
 
-function renderPage() {
+function renderPage(entry: string | { pathname: string; state: unknown } = '/shop/corner-shop/products/product-1') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <CartProvider>
-        <MemoryRouter initialEntries={['/shop/corner-shop/products/product-1']}>
+        <MemoryRouter initialEntries={[entry]}>
           <Routes>
             <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
           </Routes>
@@ -131,5 +131,78 @@ describe('PublicProductPage', () => {
     state.isLoading = true
     renderPage()
     expect(screen.getByRole('status')).toHaveTextContent('Loading product')
+  })
+
+  it('links back to discovery when the product was opened from discovery', () => {
+    state.product = product
+    renderPage({
+      pathname: '/shop/corner-shop/products/product-1',
+      state: { fromDiscovery: '/discover?q=tote&category=category-1' },
+    })
+
+    expect(screen.getByRole('link', { name: /Back to discovery/ })).toHaveAttribute(
+      'href',
+      '/discover?q=tote&category=category-1',
+    )
+    expect(screen.queryByRole('link', { name: /Back to shop/ })).not.toBeInTheDocument()
+  })
+
+  it('falls back to the shop link for direct product links', () => {
+    state.product = product
+    renderPage()
+
+    expect(screen.getByRole('link', { name: /Back to shop/ })).toHaveAttribute(
+      'href',
+      '/shop/corner-shop',
+    )
+  })
+
+  it('shows a placeholder instead of a broken image when the main photo fails to load', () => {
+    state.product = product
+    state.images = [
+      {
+        id: 'image-1',
+        storagePath: 'shop-1/product-1/image-1.jpg',
+        mimeType: 'image/jpeg',
+        width: 800,
+        height: 600,
+        sortOrder: 0,
+        isPrimary: true,
+        altText: null,
+      },
+    ]
+    renderPage()
+
+    fireEvent.error(screen.getByAltText('Canvas Tote'))
+
+    expect(screen.getByText('No photo available')).toBeInTheDocument()
+    expect(screen.queryByAltText('Canvas Tote')).not.toBeInTheDocument()
+  })
+
+  it('shows no gallery thumbnails for a single-image product', () => {
+    state.product = product
+    state.images = [
+      {
+        id: 'image-1',
+        storagePath: 'shop-1/product-1/image-1.jpg',
+        mimeType: 'image/jpeg',
+        width: 800,
+        height: 600,
+        sortOrder: 0,
+        isPrimary: true,
+        altText: null,
+      },
+    ]
+    renderPage()
+
+    expect(screen.queryByRole('button', { name: /View image/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a placeholder when the product has no images', () => {
+    state.product = product
+    state.images = []
+    renderPage()
+
+    expect(screen.getByText('No photo available')).toBeInTheDocument()
   })
 })

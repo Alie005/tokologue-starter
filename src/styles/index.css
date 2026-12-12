@@ -22,6 +22,10 @@ html {
      sticky header keeps working. Intentional internal scrollers (tabs)
      still scroll within their own boxes. */
   overflow-x: clip;
+  /* Reserve a stable scrollbar gutter so centered content does not shift
+     horizontally when a route change makes the vertical scrollbar appear
+     or disappear. */
+  scrollbar-gutter: stable;
   scroll-behavior: smooth;
 }
 

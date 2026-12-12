@@ -13,7 +13,10 @@ export function PublicShopPage() {
   const publicUrl = slug ? buildPublicShopUrl(slug) : ''
   const canShare = 'share' in navigator && typeof navigator.share === 'function'
   const shop = shopQuery.data ?? null
-  const whatsappLink = shop ? shopContactLinks(shop).find((link) => link.key === 'whatsapp') ?? null : null
+  const isTemporarilyClosed = shop?.status === 'temporarily_closed'
+  const isExpired = Boolean(shop?.isExpired)
+  const cannotAcceptOrders = isTemporarilyClosed || isExpired
+  const whatsappLink = shop && !cannotAcceptOrders ? shopContactLinks(shop).find((link) => link.key === 'whatsapp') ?? null : null
   const shopInitial = (shop?.name ?? 'S').trim().charAt(0).toUpperCase() || 'S'
   const iconButtonClasses =
     'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
@@ -119,15 +122,35 @@ export function PublicShopPage() {
       </div>
 
       <header className="overflow-hidden rounded-2xl border border-line bg-brand px-6 py-8 text-white shadow-soft md:px-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
+          {isTemporarilyClosed ? (
+            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-dark">
+              Temporarily closed
+            </span>
+          ) : null}
+          {isExpired ? (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-900">
+              Not accepting orders
+            </span>
+          ) : null}
+        </div>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">{shop.name}</h1>
         {shop.description ? (
           <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-white/85">{shop.description}</p>
         ) : null}
       </header>
 
+      {cannotAcceptOrders ? (
+        <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          {isTemporarilyClosed
+            ? 'This shop is temporarily closed and is not accepting orders right now. You can still browse its products.'
+            : "This shop's selling plan has expired, so it is not accepting orders right now. You can still browse its products."}
+        </p>
+      ) : null}
+
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <ShopContactLinks shop={shop} />
+        {cannotAcceptOrders ? <span /> : <ShopContactLinks shop={shop} />}
         <div className="shrink-0">
           <label className="sr-only" htmlFor="public-shop-url">Public shop URL</label>
           <div className="flex flex-wrap items-center gap-2">

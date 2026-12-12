@@ -11,6 +11,8 @@ const { shopState, usePublicShop } = vi.hoisted(() => ({
       slug: string
       description: string | null
       socialLinks: Record<string, string>
+      status?: 'published' | 'unlisted' | 'temporarily_closed'
+      isExpired?: boolean
     },
     isLoading: false,
     isError: false,
@@ -102,7 +104,40 @@ describe('PublicShopPage', () => {
     expect(screen.queryByRole('heading', { name: 'Corner Shop' })).not.toBeInTheDocument()
   })
 
-  it('copies the complete public URL', async () => {
+  it('shows a temporarily closed notice and hides contact actions', () => {
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: null,
+      socialLinks: {
+        instagram: 'https://instagram.com/corner',
+      },
+      status: 'temporarily_closed',
+      isExpired: false,
+    }
+    renderPage()
+
+    expect(screen.getByText('Temporarily closed')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('not accepting orders right now')
+    expect(screen.queryByRole('link', { name: 'Instagram' })).not.toBeInTheDocument()
+  })
+
+    it('shows an expired notice and keeps the shop browseable', () => {
+    shopState.data = {
+      name: 'Corner Shop',
+      slug: 'corner-shop',
+      description: null,
+      socialLinks: { instagram: 'https://instagram.com/corner' },
+      status: 'published',
+      isExpired: true,
+    }
+    renderPage()
+
+    expect(screen.getByText('Not accepting orders')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('selling plan has expired')
+    expect(screen.queryByRole('link', { name: 'Instagram' })).not.toBeInTheDocument()
+  })
+it('copies the complete public URL', async () => {
     const user = userEvent.setup()
     shopState.data = {
       name: 'Corner Shop',

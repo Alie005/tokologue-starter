@@ -242,6 +242,22 @@ describe('App', () => {
     expect(document.title).toBe('Page not found · Tokologue')
   })
 
+  it('sends signed-out visitors from the root to customer discovery', async () => {
+    render(
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/']}>
+        <AuthContext.Provider value={{ ...signedIn, user: null, status: 'signed-out' }}>
+          <App />
+        </AuthContext.Provider>
+      </MemoryRouter></QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Find products and shops' })).toBeInTheDocument()
+    const sellerLinks = screen.getAllByRole('link', { name: 'Seller sign in' })
+    expect(sellerLinks.length).toBeGreaterThanOrEqual(1)
+    sellerLinks.forEach((link) => expect(link).toHaveAttribute('href', '/auth'))
+    expect(document.title).toBe('Discover · Tokologue')
+  })
+
   it('shows the configuration notice when Supabase is unconfigured', () => {
     render(
       <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/workspace']}>

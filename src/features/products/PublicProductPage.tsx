@@ -96,7 +96,7 @@ export function PublicProductPage() {
         <Link to={`/shop/${slug}`} className="text-sm font-semibold text-brand-dark hover:underline">← Back to shop</Link>
         <section className="mt-4 rounded-2xl border border-line bg-white p-6 shadow-soft" role="alert">
           <h1 className="text-xl font-semibold">Product not found</h1>
-          <p className="mt-2 text-sm text-muted">This product isn’t available right now.</p>
+          <p className="mt-2 text-sm text-muted">This product isn't available right now.</p>
         </section>
       </div>
     )
@@ -104,6 +104,9 @@ export function PublicProductPage() {
 
   const categories = [product.platformCategoryName, product.shopCategoryName].filter(Boolean)
   const shop = shopQuery.data ?? null
+  const isTemporarilyClosed = shop?.status === 'temporarily_closed'
+  const isExpired = Boolean(shop?.isExpired)
+  const cannotAcceptOrders = isTemporarilyClosed || isExpired
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -111,6 +114,13 @@ export function PublicProductPage() {
         ← Back to shop
       </Link>
 
+      {cannotAcceptOrders ? (
+        <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          {isTemporarilyClosed
+            ? 'This shop is temporarily closed and is not accepting orders right now.'
+            : "This shop's selling plan has expired and it is not accepting orders right now. You can still browse its products."}
+        </p>
+      ) : null}
       <div className="mt-2 grid gap-6 md:grid-cols-2">
         <section aria-label="Product images">
           <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
@@ -196,9 +206,7 @@ export function PublicProductPage() {
                   return (
                     <label
                       key={variant.id}
-                      className={`flex min-h-11 cursor-pointer items-start justify-between gap-3 rounded-xl border px-4 py-3 transition ${
-                        isSelected ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'
-                      }`}
+                      className={`flex min-h-11 cursor-pointer items-start justify-between gap-3 rounded-xl border px-4 py-3 transition ${isSelected ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'}`}
                     >
                       <span className="flex min-w-0 items-start gap-3">
                         <input
@@ -234,13 +242,16 @@ export function PublicProductPage() {
           ) : null}
 
           <p className="mt-6 border-t border-line pt-4 text-xs leading-5 text-muted">
-            To buy, contact this shop using the contact links. Tokologue does not take
-            payment or arrange delivery.
+            {cannotAcceptOrders
+              ? isTemporarilyClosed
+                ? 'This shop is temporarily closed, so please check back later. Tokologue does not take payment or arrange delivery.'
+                : "This shop's selling plan has expired, so please check back later. Tokologue does not take payment or arrange delivery."
+              : 'To buy, contact this shop using the contact links. Tokologue does not take payment or arrange delivery.'}
           </p>
         </section>
       </div>
 
-      {shop ? (
+      {shop && !cannotAcceptOrders ? (
         <div className="mt-6 rounded-2xl border border-line bg-white p-6 shadow-soft">
           <ShopContactLinks shop={shop} />
         </div>

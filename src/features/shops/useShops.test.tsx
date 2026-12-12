@@ -56,13 +56,14 @@ beforeEach(() => {
 })
 
 describe('usePublicShop', () => {
-  it('calls the public RPC without authentication and maps approved fields only', async () => {
+  it('calls the direct-link public RPC without authentication and maps approved fields only', async () => {
     rpcMock.mockResolvedValue({
       data: [{
         name: 'Corner Shop',
         slug: 'corner-shop',
         description: 'A neighborhood shop',
         social_links: { instagram: 'https://instagram.com/corner' },
+        status: 'temporarily_closed',
         seller_account_id: 'must-not-be-returned',
       }],
       error: null,
@@ -73,7 +74,7 @@ describe('usePublicShop', () => {
     })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(rpcMock).toHaveBeenCalledWith('get_published_shop_by_slug', {
+    expect(rpcMock).toHaveBeenCalledWith('get_public_shop_by_slug', {
       p_slug: 'corner-shop',
     })
     expect(result.current.data).toEqual({
@@ -81,6 +82,8 @@ describe('usePublicShop', () => {
       slug: 'corner-shop',
       description: 'A neighborhood shop',
       socialLinks: { instagram: 'https://instagram.com/corner' },
+      status: 'temporarily_closed',
+      isExpired: false,
     })
   })
 

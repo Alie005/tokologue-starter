@@ -21,6 +21,7 @@ import { RouteProgress } from './components/feedback/RouteProgress'
 import { ToastProvider } from './components/feedback/ToastProvider'
 
 // Route-level code splitting: heavy seller/public pages load on demand.
+const DiscoverPage = lazy(() => import('./features/discovery/DiscoverPage').then((m) => ({ default: m.DiscoverPage })))
 const PublicShopPage = lazy(() => import('./features/shops/PublicShopPage').then((m) => ({ default: m.PublicShopPage })))
 const PublicProductPage = lazy(() => import('./features/products/PublicProductPage').then((m) => ({ default: m.PublicProductPage })))
 const ProductCataloguePage = lazy(() => import('./features/products/ProductCataloguePage').then((m) => ({ default: m.ProductCataloguePage })))
@@ -55,6 +56,7 @@ export default function App() {
       <Suspense fallback={<BrandLoader inline />}>
       <Routes>
         <Route element={<StorefrontLayout />}>
+          <Route path="/discover" element={<DiscoverPage />} />
           <Route path="/shop/:slug/products/:productId" element={<PublicProductPage />} />
           <Route path="/shop/:slug" element={<PublicShopPage />} />
         </Route>
@@ -120,7 +122,7 @@ function RouteChangeHandler() {
 
 function IndexRedirect() {
   const { status } = useAuth()
-  return <Navigate to={status === 'signed-in' ? '/workspace' : '/auth'} replace />
+  return <Navigate to={status === 'signed-in' ? '/workspace' : '/discover'} replace />
 }
 
 /**

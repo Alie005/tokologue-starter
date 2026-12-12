@@ -28,11 +28,15 @@ export interface ShopRecord {
   deletedAt?: string | null
 }
 
+export type PublicShopStatus = 'published' | 'unlisted' | 'temporarily_closed'
+
 export interface PublicShopRecord {
   name: string
   slug: string
   description: string | null
   socialLinks: Record<string, string>
+  status: PublicShopStatus
+  isExpired: boolean
 }
 
 interface RawPublicShop {
@@ -40,6 +44,8 @@ interface RawPublicShop {
   slug: string
   description: string | null
   social_links: Record<string, string> | null
+  status: PublicShopStatus
+  is_expired?: boolean | null
 }
 
 interface RawShop {
@@ -74,6 +80,8 @@ function mapPublicShop(raw: RawPublicShop): PublicShopRecord {
     slug: raw.slug,
     description: raw.description,
     socialLinks: raw.social_links ?? {},
+    status: raw.status,
+    isExpired: Boolean(raw.is_expired),
   }
 }
 
@@ -89,7 +97,7 @@ export function usePublicShop(slug: string) {
         throw new Error('Supabase is not configured.')
       }
 
-      const { data, error } = await supabase.rpc('get_published_shop_by_slug', {
+      const { data, error } = await supabase.rpc('get_public_shop_by_slug', {
         p_slug: slug,
       })
 

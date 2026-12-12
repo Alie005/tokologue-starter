@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { buildPublicShopUrl, normalizeBasePath } from './publicShopUrl'
+﻿import { describe, expect, it } from 'vitest'
+import { buildPublicProductUrl, buildPublicShopUrl, normalizeBasePath, publicProductPath, publicShopPath } from './publicShopUrl'
 
 describe('buildPublicShopUrl', () => {
   it('builds a local public shop URL', () => {
@@ -30,5 +30,15 @@ describe('buildPublicShopUrl', () => {
     expect(normalizeBasePath('/tokologue')).toBe('/tokologue/')
     expect(normalizeBasePath('/tokologue/')).toBe('/tokologue/')
     expect(normalizeBasePath('/')).toBe('/')
+  })
+})
+
+describe('public product URLs', () => {
+  it('builds stable product paths and URLs', () => {
+    expect(publicShopPath('corner-shop')).toBe('/shop/corner-shop')
+    expect(publicProductPath('corner-shop', 'product-1')).toBe('/shop/corner-shop/products/product-1')
+    expect(buildPublicProductUrl('corner-shop', 'product 1', 'http://localhost:5173')).toBe(
+      'http://localhost:5173/shop/corner-shop/products/product%201',
+    )
   })
 })

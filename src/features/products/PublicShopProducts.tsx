@@ -9,6 +9,7 @@ import { usePublicAvailability } from './useInventory'
 import { getProductErrorMessage } from './productErrors'
 import { usePlatformCategories } from './useCategories'
 import { usePublicCatalogue, useSignedImageUrls } from './useProducts'
+import { publicProductPath } from '../shops/publicShopUrl'
 import type { CatalogueSort } from './types'
 
 const PAGE_SIZE = 24
@@ -63,7 +64,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
               className={`${inputClasses} pl-9`}
               value={search}
               onChange={(event) => { setSearch(event.target.value); resetPage() }}
-              placeholder="Search this shop’s products"
+              placeholder="Search this shop's products"
             />
           </div>
         </div>
@@ -102,7 +103,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
       <div className="mt-3 flex items-center justify-between">
         <p className="text-sm text-muted">
           {catalogueQuery.isLoading
-            ? 'Loading products…'
+            ? 'Loading productsâ€¦'
             : totalCount === 1
               ? '1 product'
               : `${totalCount} products`}
@@ -157,7 +158,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
               : undefined
             return (
               <li key={product.id}>
-                <Link to={`/shop/${slug}/products/${product.id}`} className="group block overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
+                <Link to={publicProductPath(slug, product.id)} className="group block overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
                   <div className="aspect-[4/3] bg-canvas">
                     {imageUrl ? (
                       <img src={imageUrl} alt={product.title} className="h-full w-full object-cover" loading="lazy" />
@@ -196,7 +197,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
               : undefined
             return (
               <li key={product.id}>
-                <Link to={`/shop/${slug}/products/${product.id}`} className="group flex items-center gap-4 p-4">
+                <Link to={publicProductPath(slug, product.id)} className="group flex items-center gap-4 p-4">
                   <span className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-canvas">
                     {imageUrl ? (
                       <img src={imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />

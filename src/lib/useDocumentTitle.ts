@@ -4,6 +4,7 @@ const DEFAULT_TITLE = 'Tokologue'
 
 /** Map a router pathname to the document title shown for that page. */
 export function titleForPath(pathname: string): string {
+  if (pathname === '/discover') return 'Discover · Tokologue'
   if (pathname === '/auth') return 'Sign in · Tokologue'
   if (pathname === '/workspace') return 'Home · Tokologue'
   if (pathname === '/workspace/shops') return 'Shops · Tokologue'

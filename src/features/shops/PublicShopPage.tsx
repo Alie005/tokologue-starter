@@ -4,6 +4,7 @@ import { Check, Copy, MessageCircle, Share2 } from 'lucide-react'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { PublicShopProducts } from '../products/PublicShopProducts'
 import { shopContactLinks, ShopContactLinks } from './ShopContactLinks'
+import { PublicFulfillmentInfo } from './PublicFulfillmentInfo'
 import { usePublicShop } from './useShops'
 
 export function PublicShopPage() {
@@ -139,6 +140,9 @@ export function PublicShopPage() {
         {shop.description ? (
           <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-white/85">{shop.description}</p>
         ) : null}
+        <div className="mt-4">
+          <PublicFulfillmentInfo slug={slug} tone="dark" />
+        </div>
       </header>
 
       {cannotAcceptOrders ? (

@@ -1,9 +1,76 @@
+import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ShoppingBag, Trash2 } from 'lucide-react'
 import { formatKes } from '../products/money'
 import { publicShopPath } from '../shops/publicShopUrl'
 import { cartLineLabel } from './cart'
 import { useCart } from './cartContext'
+
+function QuantityInput({
+  label,
+  quantity,
+  onCommit,
+}: {
+  label: string
+  quantity: number
+  onCommit: (quantity: number) => void
+}) {
+  const [draft, setDraft] = useState(String(quantity))
+  const [error, setError] = useState<string | null>(null)
+  const errorId = useId()
+
+  useEffect(() => {
+    setDraft(String(quantity))
+    setError(null)
+  }, [quantity])
+
+  function commit() {
+    const trimmed = draft.trim()
+    if (/^\d+$/.test(trimmed)) {
+      const next = Number(trimmed)
+      if (Number.isSafeInteger(next) && next >= 1) {
+        setError(null)
+        if (next !== quantity) onCommit(next)
+        return
+      }
+    }
+    setError('Enter a whole number of 1 or more.')
+    setDraft(String(quantity))
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        step={1}
+        value={draft}
+        aria-label={`Quantity for ${label}`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          setError(null)
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+            event.currentTarget.blur()
+          }
+        }}
+        className="min-h-11 w-20 rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink"
+      />
+      {error ? (
+        <p id={errorId} role="alert" className="text-xs font-medium text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
 
 export function CartPage() {
   const { cart, summary, setQuantity, removeItem, clearCart } = useCart()
@@ -52,18 +119,11 @@ export function CartPage() {
                     <p className="mt-1 text-sm text-muted">{formatKes(item.unitPriceMinor)} each</p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <label className="text-sm text-muted">
-                      <span className="sr-only">Quantity for {cartLineLabel(item)}</span>
-                      <select
-                        value={item.quantity}
-                        onChange={(e) => setQuantity(item.lineId, Number(e.target.value))}
-                        className="min-h-11 rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink"
-                      >
-                        {Array.from({ length: 99 }, (_, i) => i + 1).map((n) => (
-                          <option key={n} value={n}>{n}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <QuantityInput
+                      label={cartLineLabel(item)}
+                      quantity={item.quantity}
+                      onCommit={(quantity) => setQuantity(item.lineId, quantity)}
+                    />
                     <p className="w-24 text-right text-sm font-semibold text-ink">{formatKes(item.unitPriceMinor * item.quantity)}</p>
                     <button
                       type="button"

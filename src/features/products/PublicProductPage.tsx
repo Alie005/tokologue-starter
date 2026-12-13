@@ -5,6 +5,7 @@ import { errorClasses } from '../auth/styles'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { useCart } from '../cart/cartContext'
 import { ShopContactLinks } from '../shops/ShopContactLinks'
+import { PublicFulfillmentInfo } from '../shops/PublicFulfillmentInfo'
 import { usePublicShop } from '../shops/useShops'
 import { formatKes } from './money'
 import { publicAvailabilityLabel } from './inventory'
@@ -59,6 +60,9 @@ export function PublicProductPage() {
   const selectedVariantAvailability = selectedVariant
     ? availabilityRows.find((row) => row.variantId === selectedVariant.id)
     : undefined
+  const effectiveAvailability = selectedVariant
+    ? (selectedVariantAvailability ?? productAvailability)
+    : productAvailability
   const availabilityLabel =
     publicAvailabilityLabel(selectedVariantAvailability) ?? publicAvailabilityLabel(productAvailability)
   const effectivePriceMinor = selectedVariant?.priceMinor ?? product?.priceMinor ?? 0
@@ -73,7 +77,7 @@ export function PublicProductPage() {
       setCartNotice('Select an option before adding this product to your cart.')
       return
     }
-    const availability = variants.length > 0 ? selectedVariantAvailability : productAvailability
+    const availability = variants.length > 0 ? effectiveAvailability : productAvailability
     if (availability && !availability.isAvailable) {
       setCartNotice('This item is currently out of stock.')
       return
@@ -243,6 +247,11 @@ export function PublicProductPage() {
               {availabilityLabel}
             </p>
           ) : null}
+          {!cannotAcceptOrders ? (
+            <div className="mt-3">
+              <PublicFulfillmentInfo slug={slug} tone="light" />
+            </div>
+          ) : null}
           {product.description ? (
             <p className="mt-4 whitespace-pre-line text-sm leading-6 text-muted">{product.description}</p>
           ) : null}
@@ -311,7 +320,7 @@ export function PublicProductPage() {
               <button
                 type="button"
                 onClick={() => handleAddToCart()}
-                disabled={Boolean((selectedVariant ? selectedVariantAvailability : productAvailability) && !(selectedVariant ? selectedVariantAvailability : productAvailability)?.isAvailable)}
+                disabled={Boolean(effectiveAvailability && !effectiveAvailability.isAvailable)}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ShoppingBag size={16} aria-hidden="true" />

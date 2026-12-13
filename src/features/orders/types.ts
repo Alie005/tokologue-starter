@@ -19,7 +19,6 @@ export interface OrderConfirmation {
     lineTotalMinor: number
   }>
   subtotalMinor: number
-  deliveryFeeMinor: number
   submittedAt: string
   priceAcknowledged: boolean
 }

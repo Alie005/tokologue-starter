@@ -42,6 +42,10 @@ vi.mock('../products/useInventory', () => ({
   usePublicAvailability: () => ({ data: [] }),
 }))
 
+vi.mock('../checkout/useCheckout', () => ({
+  usePublicShopCheckoutInfo: () => ({ data: null, isLoading: false, isError: false }),
+}))
+
 beforeEach(() => {
   shopState.data = null
   shopState.isLoading = false

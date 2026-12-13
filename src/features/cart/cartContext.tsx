@@ -48,7 +48,7 @@ function summarize(cart: CartState | null): CartSummary {
 
 function normalizeQuantity(quantity: number): number {
   if (!Number.isFinite(quantity)) return 1
-  return Math.max(1, Math.min(99, Math.floor(quantity)))
+  return Math.max(1, Math.floor(quantity))
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -85,7 +85,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
               item.lineId === lineId
                 ? {
                     ...item,
-                    quantity: Math.min(99, item.quantity + qty),
+                    quantity: item.quantity + qty,
                     unitPriceMinor: input.unitPriceMinor,
                     title: input.title,
                     variantName: input.variantName,
@@ -126,7 +126,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           ...current,
           updatedAt: nowIso(),
           items: current.items.map((item) =>
-            item.lineId === lineId ? { ...item, quantity: Math.min(99, nextQty) } : item,
+            item.lineId === lineId ? { ...item, quantity: nextQty } : item,
           ),
         }
       })

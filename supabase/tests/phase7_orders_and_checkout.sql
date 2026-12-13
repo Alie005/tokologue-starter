@@ -33,6 +33,27 @@ begin
 
   select public.normalize_whatsapp_number('invalid') into v_normalized;
   if v_normalized is not null then raise exception 'Expected null for invalid number, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('0795436036') into v_normalized;
+  if v_normalized <> '+254795436036' then raise exception 'Expected +254795436036, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('0112889665') into v_normalized;
+  if v_normalized <> '+254112889665' then raise exception 'Expected +254112889665, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('254712345678') into v_normalized;
+  if v_normalized <> '+254712345678' then raise exception 'Expected +254712345678 for bare 254 number, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('00441512345678') into v_normalized;
+  if v_normalized <> '+441512345678' then raise exception 'Expected +441512345678 for 00 number, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('0201234567') into v_normalized;
+  if v_normalized is not null then raise exception 'Expected null for non-mobile 0-leading number, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('+1234567') into v_normalized;
+  if v_normalized is not null then raise exception 'Expected null for too-short international number, got %', v_normalized; end if;
+
+  select public.normalize_whatsapp_number('712345678') into v_normalized;
+  if v_normalized is not null then raise exception 'Expected null for bare subscriber number, got %', v_normalized; end if;
 end $$;
 
 do $phase7$
@@ -54,6 +75,8 @@ declare
   v_p_tracked uuid := gen_random_uuid();
   v_p_untracked uuid := gen_random_uuid();
   v_p_variant uuid := gen_random_uuid();
+  v_p_prodlevel_zero uuid := gen_random_uuid();
+  v_variant_prodlevel uuid := gen_random_uuid();
   v_p_unlisted uuid := gen_random_uuid();
   v_variant_active uuid := gen_random_uuid();
   v_variant_inactive uuid := gen_random_uuid();
@@ -301,6 +324,22 @@ begin
     perform public.create_order('phase7-insufficient-' || v_token, v_slug_pub, 'Jane', '+254712345678', 'collection', null,
       jsonb_build_array(jsonb_build_object('product_id', v_p_tracked, 'quantity', 999)), false);
     raise exception 'Expected insufficient stock rejection';
+  exception when others then
+    if sqlerrm not like 'Insufficient stock%' then raise; end if;
+  end;
+
+  -- Tracked zero stock at product level must reject even when ordering a variant
+  -- (product-level inventory row, no variant inventory row).
+  insert into public.products (id, shop_id, title, price_minor, status)
+  values (v_p_prodlevel_zero, v_shop_pub, 'Phase7 ProductLevelZero ' || v_token, 1000, 'published');
+  insert into public.product_variants (id, product_id, name, attributes, price_minor, currency, sort_order, is_active)
+  values (v_variant_prodlevel, v_p_prodlevel_zero, 'Large', '{"Size":"Large"}'::jsonb, 1000, 'KES', 0, true);
+  insert into public.inventory_items (id, shop_id, product_id, variant_id, is_tracked, quantity_on_hand, show_stock_to_customers)
+  values (gen_random_uuid(), v_shop_pub, v_p_prodlevel_zero, null, true, 0, true);
+  begin
+    perform public.create_order('phase7-prodlevel-zero-' || v_token, v_slug_pub, 'Jane', '+254712345678', 'collection', null,
+      jsonb_build_array(jsonb_build_object('product_id', v_p_prodlevel_zero, 'variant_id', v_variant_prodlevel, 'quantity', 1)), false);
+    raise exception 'Expected product-level zero stock rejection for variant order';
   exception when others then
     if sqlerrm not like 'Insufficient stock%' then raise; end if;
   end;

@@ -82,7 +82,7 @@ export function OrderConfirmationPage() {
           </div>
           <div className="flex items-center justify-between gap-4">
             <dt className="text-muted">Delivery fee</dt>
-            <dd className="text-ink">{confirmation.fulfillmentMethod === 'delivery' ? 'To be confirmed by seller' : formatKes(0)}</dd>
+            <dd className="text-ink">{confirmation.fulfillmentMethod === 'delivery' ? 'To be confirmed by seller' : 'Not applicable'}</dd>
           </div>
           <div className="flex items-center justify-between gap-4 border-t border-line pt-2">
             <dt className="font-medium text-ink">Total (items)</dt>

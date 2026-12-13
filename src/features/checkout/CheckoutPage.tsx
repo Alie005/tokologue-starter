@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { errorClasses, inputClasses, labelClasses, primaryButtonClasses } from '../auth/styles'
-import { cartLineLabel, isPlausibleWhatsAppNumber, makeIdempotencyKey, normalizeWhatsAppInput } from '../cart/cart'
+import { cartLineLabel, makeIdempotencyKey, normalizeWhatsAppNumber } from '../cart/cart'
 import { useCart } from '../cart/cartContext'
 import { formatKes } from '../products/money'
 import { publicShopPath } from '../shops/publicShopUrl'
@@ -45,7 +45,7 @@ function friendlyOrderError(error: unknown): string {
   if (message.includes('PRICE_CHANGED')) return 'Some prices changed. Review the updated prices below and confirm before placing the order.'
   if (message.includes('Insufficient stock')) return 'Some items are no longer available in the quantity you selected. Please review your cart.'
   if (message.includes('not accepting orders')) return 'This shop is not accepting orders right now.'
-  if (message.includes('Valid WhatsApp number is required')) return 'Enter a valid WhatsApp number, including country code (for example +254712345678).'
+  if (message.includes('Valid WhatsApp number is required')) return 'Enter a valid WhatsApp number — a Kenyan number starting 07… or 01…, or an international number with country code (for example +254712345678).'
   if (message.includes('Customer name is required')) return 'Enter your name.'
   if (message.includes('Delivery details are required')) return 'Enter delivery details for a delivery order.'
   if (message.includes('does not offer delivery')) return 'This shop does not offer delivery. Choose collection if available.'
@@ -73,9 +73,10 @@ export function CheckoutPage() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [priceMismatches, setPriceMismatches] = useState<PriceMismatch[] | null>(null)
   const [priceAcknowledged, setPriceAcknowledged] = useState(false)
+  const submittedRef = useRef(false)
 
   if (!cart || cart.items.length === 0) {
-    return <Navigate to="/cart" replace />
+    return submittedRef.current ? null : <Navigate to="/cart" replace />
   }
 
   const shopInfo = shopInfoQuery.data ?? null
@@ -92,7 +93,7 @@ export function CheckoutPage() {
     shopInfo?.status !== 'temporarily_closed' &&
     hasFulfillmentChoice &&
     customerName.trim().length > 0 &&
-    isPlausibleWhatsAppNumber(customerWhatsapp) &&
+    normalizeWhatsAppNumber(customerWhatsapp) !== null &&
     Boolean(selectedFulfillment) &&
     (selectedFulfillment !== 'delivery' || deliveryArea.trim().length > 0)
 
@@ -101,13 +102,13 @@ export function CheckoutPage() {
     setSubmitError(null)
 
     const name = customerName.trim()
-    const whatsapp = normalizeWhatsAppInput(customerWhatsapp)
+    const whatsapp = normalizeWhatsAppNumber(customerWhatsapp)
     if (!name) {
       setSubmitError('Enter your name.')
       return
     }
-    if (!isPlausibleWhatsAppNumber(whatsapp)) {
-      setSubmitError('Enter a valid WhatsApp number, including country code (for example +254712345678).')
+    if (!whatsapp) {
+      setSubmitError('Enter a valid WhatsApp number — a Kenyan number starting 07… or 01…, or an international number with country code (for example +254712345678).')
       return
     }
     if (selectedFulfillment !== 'delivery' && selectedFulfillment !== 'collection') {
@@ -179,11 +180,11 @@ export function CheckoutPage() {
           lineTotalMinor: item.unitPriceMinor * item.quantity,
         })),
         subtotalMinor: cart.items.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0),
-        deliveryFeeMinor: 0,
         submittedAt: new Date().toISOString(),
         priceAcknowledged,
       }
 
+      submittedRef.current = true
       clearCart()
       navigate('/order/confirmation', { replace: true, state: { confirmation } })
     } catch (error) {
@@ -248,8 +249,8 @@ export function CheckoutPage() {
                 </div>
                 <div>
                   <label htmlFor="checkout-whatsapp" className={labelClasses}>WhatsApp number <span className="text-red-600">*</span></label>
-                  <input id="checkout-whatsapp" className={inputClasses} value={customerWhatsapp} onChange={(e) => setCustomerWhatsapp(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="+254712345678" required maxLength={20} />
-                  <p className="mt-1 text-xs text-muted">Use an international number (including country code). The seller may use this number to contact you about your order.</p>
+                  <input id="checkout-whatsapp" className={inputClasses} value={customerWhatsapp} onChange={(e) => setCustomerWhatsapp(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="07… or +254…" required maxLength={20} />
+                  <p className="mt-1 text-xs text-muted">Kenyan numbers starting 07… or 01…, or an international number with country code (e.g. +254712345678). The seller may use this number to contact you about your order.</p>
                 </div>
               </div>
             </div>
@@ -329,7 +330,7 @@ export function CheckoutPage() {
               </div>
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-muted">Delivery fee</dt>
-                <dd className="text-ink">{selectedFulfillment === 'delivery' ? 'Confirmed by seller' : formatKes(0)}</dd>
+                <dd className="text-ink">{selectedFulfillment === 'delivery' ? 'To be confirmed by seller' : 'Not applicable'}</dd>
               </div>
               <div className="flex items-center justify-between gap-4 border-t border-line pt-2">
                 <dt className="font-medium text-ink">Total (items)</dt>

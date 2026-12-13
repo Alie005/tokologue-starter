@@ -1,5 +1,6 @@
 import type { ShopStatus } from '../features/shops/useShops'
 import type { ProductStatus } from '../features/products/types'
+import type { OrderStatus } from '../features/orders/sellerOrders'
 
 export const shopStatusLabels: Record<ShopStatus, string> = {
   draft: 'Draft',
@@ -33,4 +34,16 @@ export const productStatusDescriptions: Record<ProductStatus, string> = {
   hidden: 'Hidden from customers. It stays in your catalogue.',
   archived: 'Not shown to customers. You can restore it to Draft.',
   deleted: 'Removed. Historical order records keep their original product details.',
+}
+
+export const orderStatusLabels: Record<OrderStatus, string> = {
+  pending: 'Pending',
+  accepted: 'Accepted',
+  rejected: 'Rejected',
+  processing: 'Processing',
+  ready_for_collection: 'Ready for collection',
+  out_for_delivery: 'Out for delivery',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  cancellation_requested: 'Cancellation requested',
 }

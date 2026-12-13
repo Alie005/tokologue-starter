@@ -106,16 +106,17 @@ staging verification.
 
 **Exit criteria:** guest can submit a valid order and receive an in-session confirmation with the order reference. No inventory is reserved or deducted at submission.
 
-## Phase 8 — Order management
-- Seller order list and filters.
-- Pending order review.
-- Accept/reject workflow.
-- Atomic stock deduction.
-- Processing and fulfilment status updates.
-- Cancellation requests and stock restoration.
-- Append-only order status history.
+## Phase 8 — Order management — IMPLEMENTED (staging)
+- Seller order list and filters (shop-scoped via `/workspace/shops/:shopId/orders`; `/workspace/orders` redirects with optional `?shopId=`; status/fulfilment/search/date/page state in URL).
+- Pending order review and detail with immutable item snapshots, customer/WhatsApp card (seller-initiated click-to-chat only), totals, and status history timeline.
+- Accept/reject workflow; rejection requires a reason, acceptance is all-or-nothing.
+- Atomic stock deduction on acceptance through Phase 5 inventory events (variant inventory if present, else product-level fallback; untracked items never block). Whole acceptance rolls back on any tracked shortage.
+- Processing and fulfilment-specific transitions (`ready_for_collection` for collection, `out_for_delivery` for delivery), then `completed`.
+- Cancellation requests are seller-recorded after customer contact (no public customer endpoint in Phase 8); seller approves (restores previously deducted stock exactly once, records return status) or rejects the request. Acceptance is blocked while `cancellation_requested`. Sellers may also cancel directly with a required reason.
+- Append-only `order_status_history` (opening `system` row per order; update/delete blocked) written only by `SECURITY DEFINER` RPCs under shop-membership authorization with row locking. Direct `orders`/`order_items` writes are revoked from `anon`/`authenticated`; the seller UI uses RPCs only.
+- Stored unique order references (`ORD-` + 16 uppercase hex chars) replace derived references.
 
-**Exit criteria:** seller can manage an order end-to-end without inventory inconsistencies.
+**Exit criteria:** seller can manage an order end-to-end without inventory inconsistencies. Verified on staging: transactional suite, genuine parallel-session concurrency suite (exactly-one accept and exactly-one cancellation restore), Phase 3–7 regressions, and full frontend check. Customer receipt confirmation/issue reporting remains Phase 9.
 
 ## Phase 9 — Guest tracking
 - Secure tracking endpoint/page.

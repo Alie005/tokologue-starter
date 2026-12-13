@@ -64,6 +64,7 @@ export function ShopPage() {
         tabs={[
           { label: 'Overview', href: base, end: true },
           { label: 'Products', href: `${base}/products` },
+          { label: 'Orders', href: `${base}/orders` },
           { label: 'Details', href: `${base}/details` },
           { label: 'Visibility', href: `${base}/visibility` },
         ]}

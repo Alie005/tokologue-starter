@@ -95,20 +95,20 @@ Define the final schema incrementally in migrations. Do not create every table i
 4. Create immutable order and item snapshots. Do not reserve or deduct inventory at submission; deduction occurs on seller acceptance (Phase 8).
 5. Return the order reference for in-session confirmation only. No anonymous order-reference lookup, tracking token, or tracking URL in Phase 7 (tracking token/URL is Phase 9).
 
-### Order acceptance
-1. Verify seller ownership and order state.
-2. Check all tracked inventory.
-3. Atomically deduct all required stock.
-4. Transition order to Accepted.
-5. Record status and inventory events.
-6. Ensure retries cannot deduct stock twice.
+### Order acceptance (Phase 8 — implemented)
+1. Verify seller shop membership (`is_shop_member`) and order state; lock the order row (`SECURITY DEFINER` RPCs only — direct `anon`/`authenticated` writes on `orders`/`order_items` are revoked; seller UI never writes tables directly).
+2. Aggregate tracked inventory per item (variant-level inventory row if present, otherwise product-level fallback; untracked/absent inventory never blocks).
+3. Atomically deduct all required stock via Phase 5 `apply_inventory_deduction`; any shortage rolls back the whole acceptance and returns structured product/variant/requested/available detail.
+4. Transition order to Accepted and append an `order_status_history` row (append-only; update/delete blocked) in the same transaction.
+5. Retries/concurrency cannot deduct twice: row locking plus state guard make exactly one acceptance win.
+6. Order references are stored at creation (`ORD-` + 16 uppercase hex chars, unique), never derived from UUIDs.
 
-### Cancellation
-1. Validate who can request/approve cancellation.
-2. Enforce order-state rules.
-3. Record cancellation decision and reason.
-4. Restore eligible stock through a compensating inventory event.
-5. Ensure stock is restored only once.
+### Cancellation (Phase 8 — implemented)
+1. Seller may cancel an accepted order (required reason), or record a customer cancellation request (`cancellation_requested`, remembering the pre-request status) and later approve or reject it. Acceptance is blocked while a request is pending. No public customer cancellation endpoint exists in Phase 8 (Phase 9).
+2. Enforce order-state rules server-side per RPC (`accept_order`, `reject_order`, `transition_order_status`, `request_order_cancellation`, `reject_order_cancellation`, `approve_order_cancellation`, `cancel_order`, plus member-only `list_seller_orders`, `get_seller_order_counts`, `get_seller_order_detail`).
+3. Record cancellation decision and reason in append-only history.
+4. Restore eligible stock through `apply_inventory_restoration`, only for quantities previously deducted, exactly once.
+5. Fulfilment transitions are fulfilment-specific: `ready_for_collection` only for collection orders, `out_for_delivery` only for delivery orders; `completed` is terminal (seller-marked; customer confirmation/issue reporting is Phase 9).
 
 ### Subscription events
 - Verify provider webhook authenticity.

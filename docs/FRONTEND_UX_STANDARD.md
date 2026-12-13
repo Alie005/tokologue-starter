@@ -59,7 +59,7 @@ Quoted or summarised from the PRD. Everything in this document serves these fact
 - **Complaints are allegations, not findings.** Never show raw complaint counts as proof of misconduct.
 - **Currency is KES**, money is never floating point.
 
-**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–6 are built (database/auth/shops/catalogue/inventory/discovery). Phase 7 cart/checkout/order creation is implemented in this phase (guest checkout, WhatsApp number, no OTP). Phases 8–12 (seller order management, tracking, subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
+**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–6 are built (database/auth/shops/catalogue/inventory/discovery). Phase 7 cart/checkout/order creation is built (guest checkout, WhatsApp number, no OTP). Phase 8 seller order management is built on staging (shop-scoped orders list/detail, accept/reject/progress/cancellation via confirmation dialogs, pending-count badge in seller nav). Phases 9–12 (guest tracking, subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
 
 ---
 
@@ -118,7 +118,9 @@ Use nested routes with layout routes and `<Outlet />`. The tree below shows **to
         <Route path="/workspace/products" element={<AllProductsPage />} />
         <Route path="/workspace/account" element={<AccountPage />} />
         {/* [PHASE 5] stock is a product/variant property; surface inside ProductPage first (see §14) */}
-        {/* [PHASE 8] /workspace/orders, /workspace/orders/:orderId */}
+        <Route path="/workspace/shops/:shopId/orders" element={<SellerOrdersPage />} />
+        <Route path="/workspace/shops/:shopId/orders/:orderId" element={<SellerOrderDetailPage />} />
+        {/* /workspace/orders redirects (optional ?shopId=) */}
         <Route element={<ModeratorRoute />}>
           <Route path="/workspace/moderation" element={<ModerationPage />} />
         </Route>
@@ -219,7 +221,7 @@ PHONE (<1024)                       DESKTOP (≥1024)
 │ Home  Shops  Products More│       └────────┴───────────────────────────┘
 └───────────────────────────┘
 ```
-Bottom tab bar has **at most 5 items**. Today: Home, Shops, Products, More (Account, Help, Sign out). When Orders ships (Phase 8) it takes a tab with a **Pending count badge**.
+Bottom tab bar has **at most 5 items**. Today: Home, Shops, Products, More (Account, Help, Sign out). Orders (Phase 8) takes a tab with a **Pending count badge** (mobile tab bar is 4 columns: Home, Shops, Orders, More).
 
 **T2: List page** (Shops, Products, later Orders)
 ```
@@ -628,20 +630,20 @@ Tags: **[BUILT]** exists now (restructure for UX only). **[PHASE n]** not yet bu
 | Link revoked or invalid | Generic "This tracking link isn't valid" with no detail about whether an order exists |
 | Privacy | Show only this order's safe information; never other orders |
 
-### 8.11 Seller: orders **[PHASE 8, spec only]**
+### 8.11 Seller: orders **[PHASE 8, built on staging]**
 
 | Scenario | Implementation |
 |---|---|
-| New orders arrive | No emails/SMS/WhatsApp (PRD). **Indicators only:** a count badge on the Orders nav item and a "Pending orders" card on Home. Refetch about every 60 s while the tab is visible and on window focus |
-| Orders list | T2: filters by shop and status (Pending first); card = reference, customer name, items count, total, status, time |
-| Order page | Items (snapshot prices), customer details, fulfilment, notes, status history timeline (timestamp + actor) |
-| Accept | `ConfirmDialog` stating stock will be deducted; all-or-nothing. If a tracked item is short, show **which item** and that nothing was accepted |
-| Reject | Dialog with optional reason |
-| Progress | One next-step button at a time (Processing → Ready for collection / Out for delivery → Completed) |
-| Cancellation requested by customer | Banner on the order; **Accept is disabled with the reason** until resolved (PRD) |
-| Seller cancels | Dialog with **required reason** |
-| Tracking link | "Copy tracking link", "Reissue link" (old one stops working), "Revoke" |
-| Delivery fee | Presented exactly as decided in §14 |
+| New orders arrive | No emails/SMS/WhatsApp (PRD). **Indicators only:** a pending-count badge on the Orders nav item (real count from `get_seller_order_counts`). No polling added in Phase 8; counts refresh on navigation/invalidation |
+| Orders list | Shop-scoped (`/workspace/shops/:shopId/orders`): status chips with counts, fulfilment filter, debounced search (reference/customer/product), date range, pagination in URL (`status`, `fulfillment`, `q`, `from`, `to`, `page`); card = reference, customer name, items, total, status, time; pending banner |
+| Order page | Items (snapshot titles/variants/prices), customer details with seller-initiated **Message on WhatsApp** click-to-chat, fulfilment/delivery details, totals (delivery fee `0` shows "To be confirmed by seller"; collection shows "Not applicable"), status history timeline (timestamp + actor) |
+| Accept | `ConfirmDialog` stating tracked stock will be deducted; all-or-nothing. If a tracked item is short, the structured error (product/variant, requested, available) is shown **in the dialog** and nothing was accepted |
+| Reject | Dialog with **required reason** in the note field (Phase 8 implementation; server also requires it) |
+| Progress | One next-step button at a time (Start processing → Ready for collection / Out for delivery → Mark completed) |
+| Cancellation requested by customer | Recorded by the seller after customer contact; banner on the order with Approve / Reject request; **acceptance is blocked server-side** until resolved |
+| Seller cancels | Dialog with **required reason**; restores previously deducted stock exactly once |
+| Tracking link | Phase 9 — not built in Phase 8; no `Copy tracking link`/`Reissue`/`Revoke` actions shown |
+| Delivery fee | As §8.9: never presented as free (see Order page row) |
 
 ### 8.12 Complaints and moderation
 
@@ -683,7 +685,7 @@ Current defaults (`main.tsx`): `retry: 1`, `refetchOnWindowFocus: false`, `stale
 | Pagination / filters | `placeholderData: keepPreviousData`; never blank the list while changing page or filter |
 | Prefetch | On hover/focus **and touchstart** of a product or shop link, `prefetchQuery` its data. Small and cheap; makes taps feel instant |
 | Retry | 1 retry for reads (current). Do **not** auto-retry mutations. Offer manual Retry |
-| Window focus refetch | Keep **off** by default. Turn **on** for: seller pending-order indicator [PHASE 8] and customer tracking page [PHASE 9] (no push notifications exist) |
+| Window focus refetch | Keep **off** by default. Phase 8 pending badge refreshes on navigation and after order mutations (invalidation), without enabling focus refetch globally. Customer tracking page [PHASE 9] may enable it (no push notifications exist) |
 | Invalidation | After a mutation, invalidate only the affected keys (the shop's products, the shop list), not everything |
 | Errors | Always mapped through the existing `getShopErrorMessage` / `getProductErrorMessage` style helpers; shown as `ErrorState` or toast |
 | Signed image URLs | Cache per path; do not re-sign on every render; request only for visible items |

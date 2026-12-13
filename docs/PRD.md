@@ -100,7 +100,7 @@ Rules:
 - If a price changed while the cart was open, the customer must accept the updated price.
 - Delivery fees must be clearly distinguished from product subtotal. Delivery fees are not configured in Tokologue: do not present delivery as free; explain that the seller will confirm any applicable delivery charge before fulfilment.
 
-## 8. Order management
+## 8. Order management (Phase 8 — implemented on staging)
 
 Core statuses:
 - Pending
@@ -111,14 +111,17 @@ Core statuses:
 - Out for delivery
 - Completed
 - Cancelled
+- Cancellation requested (seller-recorded after customer contact; seller approves or rejects)
 
 Rules:
 - Sellers manage orders from a combined dashboard with shop-level filters.
 - Order status changes are recorded with timestamp and actor.
 - Sellers accept or reject whole orders; no silent partial acceptance.
 - Sellers may cancel accepted orders with a reason.
-- Customers may request cancellation; seller approval is required where preparation or delivery has begun.
-- A pending cancellation request should prevent the seller from accepting the order until it is resolved.
+- Customers may request cancellation; seller approval is required where preparation or delivery has begun. In Phase 8 the request is recorded by the seller after customer contact by WhatsApp/phone (no public customer cancellation endpoint; customer self-service remains Phase 9).
+- A pending cancellation request should prevent the seller from accepting the order until it is resolved (enforced server-side in Phase 8).
+- Acceptance deducts tracked stock atomically and all-or-nothing; cancelling an accepted order restores only previously deducted quantities, at most once.
+- Every status change is appended to an append-only status history with timestamp and actor.
 - Out for delivery means handed to the delivery provider.
 - Completed means the seller believes the customer has received the goods. Customer confirmation can be recorded separately.
 - Customers can report an order marked completed but not received.

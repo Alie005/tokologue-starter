@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Home, MoreHorizontal, Store, UserRound } from 'lucide-react'
+import { ClipboardList, Home, MoreHorizontal, Store, UserRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { TokologueMark } from '../../components/brand/TokologueMark'
 import { Drawer } from '../../components/ui/Drawer'
 import { useAuth } from '../../features/auth/auth-context'
 import { SignOutButton } from '../../features/auth/SignOutButton'
 import { useSellerAccounts } from '../../features/shops/useSellerAccounts'
+import { useCurrentShop } from '../../features/shops/useCurrentShop'
+import { useSellerOrderCounts } from '../../features/orders/useSellerOrders'
 
 interface NavItem {
   label: string
@@ -17,9 +19,12 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/workspace', icon: Home, end: true },
   { label: 'Shops', href: '/workspace/shops', icon: Store },
+  { label: 'Orders', href: '/workspace/orders', icon: ClipboardList },
 ]
 
 function titleForRoute(pathname: string): string {
+  if (pathname === '/workspace/orders' || pathname.endsWith('/orders')) return 'Orders'
+  if (pathname.includes('/orders/')) return 'Order details'
   if (pathname === '/workspace/shops') return 'Shops'
   if (pathname.startsWith('/workspace/shops/')) return 'Shop'
   if (pathname.startsWith('/workspace/products')) return 'Products'
@@ -38,6 +43,9 @@ export function SellerLayout() {
   const { user } = useAuth()
   const { pathname } = useLocation()
   const { data: sellerAccounts = [] } = useSellerAccounts()
+  const { shopId: currentShopId } = useCurrentShop()
+  const { data: orderCounts } = useSellerOrderCounts(currentShopId)
+  const pendingOrderCount = orderCounts?.pending ?? 0
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const primaryAccount = sellerAccounts[0] ?? null
   const pageTitle = titleForRoute(pathname)
@@ -79,6 +87,14 @@ export function SellerLayout() {
             <NavLink key={label} to={href} end={end} className={navClassName}>
               <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
               {label}
+              {href === '/workspace/orders' && pendingOrderCount > 0 ? (
+                <span
+                  className="ml-auto inline-flex min-w-6 items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
+                  aria-label={`${pendingOrderCount} pending orders`}
+                >
+                  {pendingOrderCount}
+                </span>
+              ) : null}
             </NavLink>
           ))}
         </nav>
@@ -123,7 +139,7 @@ export function SellerLayout() {
       </div>
 
       <nav aria-label="Seller" className="relative z-20 shrink-0 border-t border-line bg-white/95 backdrop-blur lg:hidden">
-        <div className="grid grid-cols-3 pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
           {NAV_ITEMS.map(({ label, href, icon: Icon, end }) => (
             <NavLink
               key={label}
@@ -135,7 +151,17 @@ export function SellerLayout() {
                 }`
               }
             >
-              <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+              <span className="relative">
+                <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+                {href === '/workspace/orders' && pendingOrderCount > 0 ? (
+                  <span
+                    className="absolute -right-3 -top-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white"
+                    aria-label={`${pendingOrderCount} pending orders`}
+                  >
+                    {pendingOrderCount}
+                  </span>
+                ) : null}
+              </span>
               {label}
             </NavLink>
           ))}

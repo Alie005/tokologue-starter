@@ -4,7 +4,8 @@
 -- connection. Test data is rolled back at the end. This script contains no
 -- schema changes and no COMMIT.
 --
--- Requires migrations through 202612120025_phase7_fix_create_order.sql.
+-- Requires migrations through 202612130004 (Phase 8 stored order references;
+-- the reference assertions below use the stored ORD-16hex format).
 
 begin;
 
@@ -168,7 +169,9 @@ begin
 
   if v_status <> 'pending' then raise exception 'Expected pending status, got %', v_status; end if;
   if v_total_minor <> 4000 then raise exception 'Expected total 4000, got %', v_total_minor; end if;
-  if v_order_ref <> 'ORD-' || substr(v_order_id::text, 1, 8) then raise exception 'Unexpected order reference %', v_order_ref; end if;
+  if v_order_ref !~ '^ORD-[0-9A-F]{16}$' then raise exception 'Unexpected order reference %', v_order_ref; end if;
+  select o.order_reference into v_customer_name from public.orders as o where o.id = v_order_id;
+  if v_customer_name <> v_order_ref then raise exception 'Stored reference % must equal returned %', v_customer_name, v_order_ref; end if;
 
   select o.customer_name, o.customer_whatsapp, o.fulfillment_method, o.subtotal_minor, o.delivery_fee_minor, o.total_minor, o.status
   into v_customer_name, v_customer_whatsapp, v_fulfillment_method, v_subtotal, v_delivery_fee, v_total, v_status
@@ -459,7 +462,7 @@ begin
   -- get_order_by_reference is member-only (no public PII leak).
   set local role anon;
   begin
-    perform * from public.get_order_by_reference('ORD-' || substr(v_order_id::text, 1, 8));
+    perform * from public.get_order_by_reference(v_order_ref);
     raise exception 'Anon should not execute get_order_by_reference';
   exception when others then
     if sqlerrm not like '%permission denied%' then raise; end if;
@@ -471,7 +474,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_other_user::text, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into v_count
-  from public.get_order_by_reference('ORD-' || substr(v_order_id::text, 1, 8));
+  from public.get_order_by_reference(v_order_ref);
   if v_count <> 0 then raise exception 'Non-member must not see order reference, got % rows', v_count; end if;
   reset role;
 
@@ -480,7 +483,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_user::text, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into v_count
-  from public.get_order_by_reference('ORD-' || substr(v_order_id::text, 1, 8));
+  from public.get_order_by_reference(v_order_ref);
   if v_count <> 1 then raise exception 'Member should see order reference, got % rows', v_count; end if;
   reset role;
 

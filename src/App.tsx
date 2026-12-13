@@ -41,6 +41,8 @@ const ShopOverviewTab = lazy(() => import('./features/shops/ShopOverviewTab').th
 const ShopDetailsTab = lazy(() => import('./features/shops/ShopDetailsTab').then((m) => ({ default: m.ShopDetailsTab })))
 const ShopVisibilityTab = lazy(() => import('./features/shops/ShopVisibilityTab').then((m) => ({ default: m.ShopVisibilityTab })))
 const ModerationPage = lazy(() => import('./features/shops/ModerationPage').then((m) => ({ default: m.ModerationPage })))
+const SellerOrdersPage = lazy(() => import('./features/orders/SellerOrdersPage').then((m) => ({ default: m.SellerOrdersPage })))
+const SellerOrderDetailPage = lazy(() => import('./features/orders/SellerOrderDetailPage').then((m) => ({ default: m.SellerOrderDetailPage })))
 
 export default function App() {
   const { status } = useAuth()
@@ -86,6 +88,7 @@ export default function App() {
             <Route path="/workspace/shops/:shopId" element={<ShopPage />}>
               <Route index element={<ShopOverviewTab />} />
               <Route path="products" element={<ProductCataloguePage />} />
+              <Route path="orders" element={<SellerOrdersPage />} />
               <Route path="details" element={<ShopDetailsTab />} />
               <Route path="visibility" element={<ShopVisibilityTab />} />
             </Route>
@@ -97,8 +100,10 @@ export default function App() {
               <Route path="inventory" element={<ProductInventoryTab />} />
               <Route path="visibility" element={<ProductVisibilityTab />} />
             </Route>
+            <Route path="/workspace/shops/:shopId/orders/:orderId" element={<SellerOrderDetailPage />} />
             <Route path="/workspace/products" element={<AllProductsRedirect />} />
             <Route path="/workspace/products/:productId" element={<LegacyProductRedirect />} />
+            <Route path="/workspace/orders" element={<OrdersIndexRedirect />} />
             <Route path="/workspace/account" element={<AccountPage />} />
             <Route path="/workspace/moderation" element={<ModerationPage />} />
           </Route>
@@ -151,6 +156,28 @@ function AllProductsRedirect() {
   }
   if (shopId) {
     return <Navigate to={`/workspace/shops/${shopId}/products`} replace />
+  }
+  return <Navigate to="/workspace/shops" replace />
+}
+
+/**
+ * `/workspace/orders` is the all-orders entry point (nav/badge). It resolves
+ * to the current shop's orders, mirroring the products entry point. The
+ * optional `?shopId=` form keeps working for shared links.
+ */
+function OrdersIndexRedirect() {
+  const [searchParams] = useSearchParams()
+  const requestedShopId = searchParams.get('shopId') ?? ''
+  const { shopId, isLoading } = useCurrentShop()
+
+  if (requestedShopId) {
+    return <Navigate to={`/workspace/shops/${requestedShopId}/orders`} replace />
+  }
+  if (isLoading) {
+    return <BrandLoader inline />
+  }
+  if (shopId) {
+    return <Navigate to={`/workspace/shops/${shopId}/orders`} replace />
   }
   return <Navigate to="/workspace/shops" replace />
 }

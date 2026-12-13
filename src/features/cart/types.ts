@@ -6,6 +6,7 @@ export interface CartItem {
   variantName: string | null
   variantAttributes: Record<string, string>
   unitPriceMinor: number
+  pendingUnitPriceMinor?: number | null
   quantity: number
   imagePath: string | null
 }

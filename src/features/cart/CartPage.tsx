@@ -5,6 +5,7 @@ import { formatKes } from '../products/money'
 import { publicShopPath } from '../shops/publicShopUrl'
 import { cartLineLabel } from './cart'
 import { useCart } from './cartContext'
+import { useCartPriceReconciliation } from './useCartPriceReconciliation'
 
 function QuantityInput({
   label,
@@ -73,7 +74,8 @@ function QuantityInput({
 }
 
 export function CartPage() {
-  const { cart, summary, setQuantity, removeItem, clearCart } = useCart()
+  const { cart, summary, setQuantity, removeItem, clearCart, acknowledgePrices } = useCart()
+  useCartPriceReconciliation()
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -116,7 +118,24 @@ export function CartPage() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-ink">{cartLineLabel(item)}</p>
-                    <p className="mt-1 text-sm text-muted">{formatKes(item.unitPriceMinor)} each</p>
+                    <p className="mt-1 text-sm text-muted">
+                      {formatKes(item.pendingUnitPriceMinor ?? item.unitPriceMinor)} each
+                    </p>
+                    {item.pendingUnitPriceMinor != null ? (
+                      <div className="mt-1">
+                        <p className="text-xs font-medium text-amber-800">
+                          Price changed: {formatKes(item.unitPriceMinor)} →{' '}
+                          {formatKes(item.pendingUnitPriceMinor)} each
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => acknowledgePrices([item.lineId])}
+                          className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold text-brand-dark hover:underline"
+                        >
+                          Acknowledge new price
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-3">
                     <QuantityInput
@@ -124,7 +143,9 @@ export function CartPage() {
                       quantity={item.quantity}
                       onCommit={(quantity) => setQuantity(item.lineId, quantity)}
                     />
-                    <p className="w-24 text-right text-sm font-semibold text-ink">{formatKes(item.unitPriceMinor * item.quantity)}</p>
+                    <p className="w-24 text-right text-sm font-semibold text-ink">
+                      {formatKes((item.pendingUnitPriceMinor ?? item.unitPriceMinor) * item.quantity)}
+                    </p>
                     <button
                       type="button"
                       onClick={() => removeItem(item.lineId)}

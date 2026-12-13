@@ -94,6 +94,7 @@ declare
   v_qty integer;
   v_events_before bigint;
   v_events_after bigint;
+  v_detail text;
   v_items jsonb;
 begin
   if current_user <> session_user then
@@ -326,6 +327,13 @@ begin
     raise exception 'Expected insufficient stock rejection';
   exception when others then
     if sqlerrm not like 'Insufficient stock%' then raise; end if;
+    get stacked diagnostics v_detail = PG_EXCEPTION_DETAIL;
+    if v_detail is null or v_detail not like '%"product_id": "' || v_p_tracked::text || '"%' then
+      raise exception 'Expected stock detail identifying the product, got %', v_detail;
+    end if;
+    if v_detail not like '%"requested_quantity": 999%' or v_detail not like '%"available_quantity": 10%' then
+      raise exception 'Expected stock detail quantities 999/10, got %', v_detail;
+    end if;
   end;
 
   -- Tracked zero stock at product level must reject even when ordering a variant

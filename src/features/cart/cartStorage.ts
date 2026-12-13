@@ -19,6 +19,11 @@ function isCartItem(value: unknown): value is CartItem {
     typeof value.unitPriceMinor === 'number' &&
     Number.isInteger(value.unitPriceMinor) &&
     value.unitPriceMinor >= 0 &&
+    (value.pendingUnitPriceMinor === undefined ||
+      value.pendingUnitPriceMinor === null ||
+      (typeof value.pendingUnitPriceMinor === 'number' &&
+        Number.isInteger(value.pendingUnitPriceMinor) &&
+        value.pendingUnitPriceMinor >= 0)) &&
     typeof value.quantity === 'number' &&
     Number.isInteger(value.quantity) &&
     value.quantity > 0 &&

@@ -5,6 +5,8 @@ import { supabase } from '../../lib/supabase'
 import { errorClasses, inputClasses, labelClasses, primaryButtonClasses } from '../auth/styles'
 import { cartLineLabel, makeIdempotencyKey, normalizeWhatsAppNumber } from '../cart/cart'
 import { useCart } from '../cart/cartContext'
+import { useCartPriceReconciliation } from '../cart/useCartPriceReconciliation'
+import type { CartItem } from '../cart/types'
 import { formatKes } from '../products/money'
 import { publicShopPath } from '../shops/publicShopUrl'
 import { usePublicShopCheckoutInfo } from './useCheckout'
@@ -39,6 +41,33 @@ function parsePriceMismatches(error: unknown): PriceMismatch[] | null {
   }
 }
 
+function insufficientStockMessage(error: unknown, items: CartItem[]): string | null {
+  const message = error instanceof Error ? error.message : typeof (error as { message?: unknown })?.message === 'string' ? String((error as { message: string }).message) : ''
+  if (!message.includes('Insufficient stock')) return null
+  const fallback =
+    "This shop cannot fulfill the quantity you requested because there isn't enough stock available. Please reduce the quantity or contact the seller."
+  const detailRaw = (error as { details?: unknown })?.details
+  if (typeof detailRaw !== 'string') return fallback
+  try {
+    const detail = JSON.parse(detailRaw) as Record<string, unknown>
+    const wantedVariantId = detail.variant_id == null ? null : String(detail.variant_id)
+    const item = items.find(
+      (candidate) =>
+        candidate.productId === String(detail.product_id ?? '') &&
+        (candidate.variantId ?? null) === wantedVariantId,
+    )
+    const requested = typeof detail.requested_quantity === 'number' ? detail.requested_quantity : null
+    const available = typeof detail.available_quantity === 'number' ? detail.available_quantity : null
+    const subject = item
+      ? `${requested ?? item.quantity} × ${cartLineLabel(item)}`
+      : 'the quantity you requested'
+    const availabilityText = available !== null ? ` Only ${available} available.` : ''
+    return `This shop cannot fulfill ${subject} because there isn't enough stock available.${availabilityText} Please reduce the quantity or contact the seller.`
+  } catch {
+    return fallback
+  }
+}
+
 function friendlyOrderError(error: unknown): string {
   const message = error instanceof Error ? error.message : typeof (error as { message?: unknown })?.message === 'string' ? String((error as { message: string }).message) : ''
   if (!message) return 'Could not place the order. Please try again.'
@@ -58,7 +87,8 @@ function friendlyOrderError(error: unknown): string {
 }
 
 export function CheckoutPage() {
-  const { cart, clearCart } = useCart()
+  const { cart, clearCart, acknowledgePrices } = useCart()
+  useCartPriceReconciliation()
   const navigate = useNavigate()
   const shopSlug = cart?.shopSlug ?? ''
   const shopInfoQuery = usePublicShopCheckoutInfo(shopSlug)
@@ -171,15 +201,35 @@ export function CheckoutPage() {
         fulfillmentMethod: selectedFulfillment,
         deliveryArea: selectedFulfillment === 'delivery' ? deliveryArea.trim() : null,
         deliveryNotes: selectedFulfillment === 'delivery' && deliveryNotes.trim() ? deliveryNotes.trim() : null,
-        items: cart.items.map((item) => ({
-          lineId: item.lineId,
-          title: item.title,
-          variantLabel: item.variantName,
-          quantity: item.quantity,
-          unitPriceMinor: item.unitPriceMinor,
-          lineTotalMinor: item.unitPriceMinor * item.quantity,
-        })),
-        subtotalMinor: cart.items.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0),
+        items: cart.items.map((item) => {
+          const unitPriceMinor =
+            (priceMismatches ?? []).find(
+              (mismatch) =>
+                mismatch.productId === item.productId &&
+                (mismatch.variantId ?? null) === (item.variantId ?? null),
+            )?.actual ??
+            item.pendingUnitPriceMinor ??
+            item.unitPriceMinor
+          return {
+            lineId: item.lineId,
+            title: item.title,
+            variantLabel: item.variantName,
+            quantity: item.quantity,
+            unitPriceMinor,
+            lineTotalMinor: unitPriceMinor * item.quantity,
+          }
+        }),
+        subtotalMinor: cart.items.reduce((sum, item) => {
+          const unitPriceMinor =
+            (priceMismatches ?? []).find(
+              (mismatch) =>
+                mismatch.productId === item.productId &&
+                (mismatch.variantId ?? null) === (item.variantId ?? null),
+            )?.actual ??
+            item.pendingUnitPriceMinor ??
+            item.unitPriceMinor
+          return sum + unitPriceMinor * item.quantity
+        }, 0),
         submittedAt: new Date().toISOString(),
         priceAcknowledged,
       }
@@ -193,7 +243,7 @@ export function CheckoutPage() {
         setPriceMismatches(mismatches)
         setPriceAcknowledged(false)
       }
-      setSubmitError(friendlyOrderError(error))
+      setSubmitError(insufficientStockMessage(error, cart.items) ?? friendlyOrderError(error))
     } finally {
       setIsSubmitting(false)
     }
@@ -202,10 +252,15 @@ export function CheckoutPage() {
   const mismatchForLine = (productId: string, variantId: string | null) =>
     (priceMismatches ?? []).find((m) => m.productId === productId && (m.variantId ?? null) === (variantId ?? null)) ?? null
 
-  const displayUnitPrice = (productId: string, variantId: string | null, original: number) =>
-    mismatchForLine(productId, variantId)?.actual ?? original
+  const displayUnitPrice = (item: CartItem) =>
+    mismatchForLine(item.productId, item.variantId)?.actual ??
+    item.pendingUnitPriceMinor ??
+    item.unitPriceMinor
 
-  const displaySubtotal = cart.items.reduce((sum, item) => sum + displayUnitPrice(item.productId, item.variantId, item.unitPriceMinor) * item.quantity, 0)
+  const displaySubtotal = cart.items.reduce((sum, item) => sum + displayUnitPrice(item) * item.quantity, 0)
+  const pendingPriceLines = cart.items.filter(
+    (item) => item.pendingUnitPriceMinor != null && item.pendingUnitPriceMinor !== item.unitPriceMinor,
+  )
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -299,16 +354,16 @@ export function CheckoutPage() {
               <ul className="mt-4 divide-y divide-line">
                 {cart.items.map((item) => {
                   const mismatch = mismatchForLine(item.productId, item.variantId)
-                  const unit = displayUnitPrice(item.productId, item.variantId, item.unitPriceMinor)
+                  const unit = displayUnitPrice(item)
                   return (
                     <li key={item.lineId} className="py-3 first:pt-0 last:pb-0">
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-ink">{cartLineLabel(item)}</p>
                           <p className="mt-0.5 text-xs text-muted">Qty {item.quantity}</p>
-                          {mismatch ? (
+                          {unit !== item.unitPriceMinor ? (
                             <p className="mt-1 text-xs font-medium text-amber-800">
-                              Price updated: {formatKes(mismatch.expected)} → {formatKes(mismatch.actual)} each
+                              Price updated: {formatKes(mismatch?.expected ?? item.unitPriceMinor)} → {formatKes(unit)} each
                             </p>
                           ) : null}
                         </div>
@@ -342,9 +397,19 @@ export function CheckoutPage() {
               <p className="mt-3 text-xs leading-5 text-muted">Delivery charges are not set in Tokologue. The seller will confirm any delivery charge before fulfillment.</p>
             ) : null}
 
-            {priceMismatches && priceMismatches.length > 0 ? (
+            {((priceMismatches && priceMismatches.length > 0) || pendingPriceLines.length > 0) ? (
               <label className="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-                <input type="checkbox" checked={priceAcknowledged} onChange={(e) => setPriceAcknowledged(e.target.checked)} className="mt-0.5 h-5 w-5 accent-brand" />
+                <input
+                  type="checkbox"
+                  checked={priceAcknowledged}
+                  onChange={(e) => {
+                    setPriceAcknowledged(e.target.checked)
+                    if (e.target.checked && pendingPriceLines.length > 0) {
+                      acknowledgePrices()
+                    }
+                  }}
+                  className="mt-0.5 h-5 w-5 accent-brand"
+                />
                 <span>I understand the prices changed and I want to continue with the updated prices.</span>
               </label>
             ) : null}
@@ -354,7 +419,11 @@ export function CheckoutPage() {
             <button
               type="button"
               onClick={() => void submit()}
-              disabled={!canSubmit || (priceMismatches !== null && priceMismatches.length > 0 && !priceAcknowledged)}
+              disabled={
+                !canSubmit ||
+                ((priceMismatches !== null && priceMismatches.length > 0) || pendingPriceLines.length > 0) &&
+                  !priceAcknowledged
+              }
               className={`${primaryButtonClasses} mt-4`}
             >
               {isSubmitting ? <><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Placing order…</> : <><CheckCircle2 size={16} aria-hidden="true" /> Place order</>}

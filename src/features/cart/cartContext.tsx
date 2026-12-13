@@ -26,6 +26,8 @@ interface CartContextValue {
   setQuantity: (lineId: string, quantity: number) => void
   removeItem: (lineId: string) => void
   clearCart: () => void
+  applyPendingPrices: (updates: Record<string, number>) => void
+  acknowledgePrices: (lineIds?: string[]) => void
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
@@ -42,7 +44,10 @@ function summarize(cart: CartState | null): CartSummary {
   const items = cart?.items ?? []
   return {
     itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    subtotalMinor: items.reduce((sum, item) => sum + item.unitPriceMinor * item.quantity, 0),
+    subtotalMinor: items.reduce(
+      (sum, item) => sum + (item.pendingUnitPriceMinor ?? item.unitPriceMinor) * item.quantity,
+      0,
+    ),
   }
 }
 
@@ -87,6 +92,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                     ...item,
                     quantity: item.quantity + qty,
                     unitPriceMinor: input.unitPriceMinor,
+                    pendingUnitPriceMinor: null,
                     title: input.title,
                     variantName: input.variantName,
                     variantAttributes: input.variantAttributes,
@@ -144,7 +150,41 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setCart(null)
     }
 
-    return { cart, summary: summarize(cart), addItem, setQuantity, removeItem, clearCart }
+    function applyPendingPrices(updates: Record<string, number>) {
+      setCart((current) => {
+        if (!current) return current
+        let changed = false
+        const items = current.items.map((item) => {
+          const pending = updates[item.lineId]
+          if (
+            pending === undefined ||
+            pending === item.unitPriceMinor ||
+            pending === item.pendingUnitPriceMinor
+          ) {
+            return item
+          }
+          changed = true
+          return { ...item, pendingUnitPriceMinor: pending }
+        })
+        return changed ? { ...current, items, updatedAt: nowIso() } : current
+      })
+    }
+
+    function acknowledgePrices(lineIds?: string[]) {
+      setCart((current) => {
+        if (!current) return current
+        let changed = false
+        const items = current.items.map((item) => {
+          if (item.pendingUnitPriceMinor == null) return item
+          if (lineIds && !lineIds.includes(item.lineId)) return item
+          changed = true
+          return { ...item, unitPriceMinor: item.pendingUnitPriceMinor, pendingUnitPriceMinor: null }
+        })
+        return changed ? { ...current, items, updatedAt: nowIso() } : current
+      })
+    }
+
+    return { cart, summary: summarize(cart), addItem, setQuantity, removeItem, clearCart, applyPendingPrices, acknowledgePrices }
   }, [cart])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

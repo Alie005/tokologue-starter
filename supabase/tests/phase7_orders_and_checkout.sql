@@ -4,8 +4,9 @@
 -- connection. Test data is rolled back at the end. This script contains no
 -- schema changes and no COMMIT.
 --
--- Requires migrations through 202612130004 (Phase 8 stored order references;
--- the reference assertions below use the stored ORD-16hex format).
+-- Requires migrations through 202612140002 (Phase 8 stored order references
+-- asserted below; Phase 9 create_order also returns tracking_token, which
+-- the selects below capture into v_tracking_token).
 
 begin;
 
@@ -83,6 +84,7 @@ declare
   v_variant_inactive uuid := gen_random_uuid();
   v_order_id uuid;
   v_order_ref text;
+  v_tracking_token text;
   v_total_minor bigint;
   v_status text;
   v_customer_name text;
@@ -152,7 +154,7 @@ begin
 
   -- Valid guest order (anon) with Kenyan local number and delivery details.
   set local role anon;
-  select * into v_order_id, v_order_ref, v_total_minor, v_status
+  select * into v_order_id, v_order_ref, v_total_minor, v_status, v_tracking_token
   from public.create_order(
     'phase7-success-' || v_token,
     v_slug_pub,
@@ -365,7 +367,7 @@ begin
   end;
 
   -- Price mismatch accepted with explicit acknowledgement
-  select * into v_order_id, v_order_ref, v_total_minor, v_status
+  select * into v_order_id, v_order_ref, v_total_minor, v_status, v_tracking_token
   from public.create_order(
     'phase7-price-ack-' || v_token,
     v_slug_pub,
@@ -379,7 +381,7 @@ begin
   if v_total_minor <> 2000 then raise exception 'Acknowledged order must use authoritative price 2000, got %', v_total_minor; end if;
 
   -- Variant price override
-  select * into v_order_id, v_order_ref, v_total_minor, v_status
+  select * into v_order_id, v_order_ref, v_total_minor, v_status, v_tracking_token
   from public.create_order(
     'phase7-variant-price-' || v_token,
     v_slug_pub,
@@ -393,7 +395,7 @@ begin
   if v_total_minor <> 3000 then raise exception 'Expected variant total 3000, got %', v_total_minor; end if;
 
   -- Untracked product allowed
-  select * into v_order_id, v_order_ref, v_total_minor, v_status
+  select * into v_order_id, v_order_ref, v_total_minor, v_status, v_tracking_token
   from public.create_order(
     'phase7-untracked-' || v_token,
     v_slug_pub,
@@ -407,7 +409,7 @@ begin
   if v_total_minor <> 300000 then raise exception 'Expected untracked total 300000, got %', v_total_minor; end if;
 
   -- Unlisted direct-link shop can accept orders when configured (not closed/expired)
-  select * into v_order_id, v_order_ref, v_total_minor, v_status
+  select * into v_order_id, v_order_ref, v_total_minor, v_status, v_tracking_token
   from public.create_order(
     'phase7-unlisted-ok-' || v_token,
     v_slug_unlisted,
@@ -421,7 +423,7 @@ begin
   if v_status <> 'pending' or v_total_minor <> 500 then raise exception 'Expected unlisted direct-link order pending/500, got %/%', v_status, v_total_minor; end if;
 
   -- Idempotency: same key returns same order, no duplicate row
-  select * into v_order_id, v_order_ref, v_total_minor, v_status
+  select * into v_order_id, v_order_ref, v_total_minor, v_status, v_tracking_token
   from public.create_order(
     'phase7-idem-' || v_token,
     v_slug_pub,

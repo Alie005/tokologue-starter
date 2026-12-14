@@ -15,7 +15,7 @@ Tokologue:
 - Provides seller shops and shareable product/catalogue pages.
 - Supports customer discovery and guest checkout.
 - Supports seller-managed orders and optional inventory tracking.
-- Provides private guest order tracking (Phase 9; not implemented in Phase 7).
+- Provides private guest order tracking (Phase 9).
 
 Tokologue does not:
 - Process customer payments for products.
@@ -74,7 +74,7 @@ Rules:
 
 ## 6. Customer discovery
 
-- Global discovery searches published products in published shops.
+- Discovery is shop-first: the central directory lists published shops; customers then browse products inside a shop. There is no global cross-shop product feed or product-discovery tab (correction decision, Phase 8/9 corrections). Direct product URLs, share links and in-shop browsing/search still work; legacy `?tab=products` links land on shop browsing.
 - Shop-specific search searches only that shop's catalogue.
 - Hidden and archived products are excluded from discovery.
 - Out-of-stock products may remain visible with ordering disabled.
@@ -111,31 +111,30 @@ Core statuses:
 - Out for delivery
 - Completed
 - Cancelled
-- Cancellation requested (seller-recorded after customer contact; seller approves or rejects)
+- Cancellation requested (by the customer via tracking link, or seller-recorded after customer contact; seller approves or rejects)
 
 Rules:
-- Sellers manage orders from a combined dashboard with shop-level filters.
+- Sellers manage orders from a combined dashboard with shop-level filters. The seller-wide Orders view (`/workspace/orders`) aggregates orders across every shop the seller may manage (server-resolved membership; optional single-shop filter), shows the shop name and customer WhatsApp number on each row, and supports status/fulfilment/date search. Search matches order reference, customer name, ordered product titles, and WhatsApp numbers in any supported form (`07...`, `01...`, `+254...`, `254...`). The shop-scoped list remains as a contextual shortcut inside each shop.
 - Order status changes are recorded with timestamp and actor.
 - Sellers accept or reject whole orders; no silent partial acceptance.
-- Sellers may cancel accepted orders with a reason.
-- Customers may request cancellation; seller approval is required where preparation or delivery has begun. In Phase 8 the request is recorded by the seller after customer contact by WhatsApp/phone (no public customer cancellation endpoint; customer self-service remains Phase 9).
-- A pending cancellation request should prevent the seller from accepting the order until it is resolved (enforced server-side in Phase 8).
+- Sellers may cancel accepted orders with a reason. Sellers may also cancel on behalf of a customer (`Cancel on behalf of customer`, required reason) from pending, accepted, processing, ready-for-collection, out-for-delivery, or cancellation-requested states; this is a direct transition to Cancelled through the same atomic workflow (seller-actor history; previously deducted stock restored exactly once; nothing restored for never-deducted pending orders). This complements — and does not replace — the customer tracking-link cancellation request, which still lands in Cancellation requested for seller approve/reject.
+- Customers may request cancellation; seller approval is required where preparation or delivery has begun. Since Phase 9 customers can submit the request themselves via their tracking link (token-authenticated, no account); sellers can still record requests after WhatsApp/phone contact. Approval runs the Phase 8 atomic cancellation/restoration workflow unchanged.
+- A pending cancellation request prevents the seller from accepting the order until it is resolved (enforced server-side).
 - Acceptance deducts tracked stock atomically and all-or-nothing; cancelling an accepted order restores only previously deducted quantities, at most once.
-- Every status change is appended to an append-only status history with timestamp and actor.
+- Every status change is appended to an append-only status history with timestamp and actor (seller, system, or customer).
 - Out for delivery means handed to the delivery provider.
-- Completed means the seller believes the customer has received the goods. Customer confirmation can be recorded separately.
-- Customers can report an order marked completed but not received.
+- Completed means the customer has received the goods: either the seller marks it, or the customer confirms receipt from ready-for-collection/out-for-delivery (recorded as a customer-actor history entry). Confirming an already-completed order is an idempotent no-op.
+- Customers can report an order marked completed but not received (issue reports via the tracking page; they never change status or stock).
 - Cancellation stock restoration must be recorded and happen only once.
 
-## 9. Guest tracking (Phase 9 — future; not implemented in Phase 7)
+## 9. Guest tracking (Phase 9 — implemented on staging)
 
-Phase 7 does not create tracking tokens, tracking pages, or any anonymous/public order lookup. Phase 7 confirmation is in-session only, returned directly from order submission. The requirements below are retained as the Phase 9 specification.
-
-- Every order receives a unique private tracking link (Phase 9).
-- Customers can view order status and relevant status history without logging in.
-- Tracking tokens must be long, unpredictable and stored as hashes.
-- Tracking access must not expose unrelated orders or unnecessary customer information.
-- Sellers can retrieve/reissue a tracking link; compromised links can be revoked.
+- Every order receives a unique private tracking link at creation. The raw token is returned once by order submission and shown on the confirmation page; idempotent submission replays never re-issue it.
+- Customers can view order status, relevant status history, item snapshots and totals without logging in, via `/track/:token`. The response contains no internal ids and no customer WhatsApp number.
+- Tracking tokens are 64 hex chars from two CSPRNG UUIDs (~244 bits); only SHA-256 hashes are stored. Tokens do not expire (no lifetime requirement exists); they remain valid until revoked or reissued. At most one active token exists per order.
+- Sellers can generate/reissue/revoke links from the order page (shop members only, server-authoritative). Reissue revokes the previous link immediately; a newly issued link is shown once to copy and share manually — Tokologue never sends it automatically.
+- Customers may confirm receipt (only from ready for collection / out for delivery → completed), request cancellation (same Phase 8 seller-approval model; no stock moves on request), and report issues (seller-visible, never changes status or stock).
+- Invalid, revoked, malformed or guessed tokens are indistinguishable: the tracking page shows one generic invalid-link state and never reveals whether an order exists. There is no order-reference lookup.
 
 ## 10. Notifications
 

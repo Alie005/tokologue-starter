@@ -232,6 +232,22 @@ export function CheckoutPage() {
         }, 0),
         submittedAt: new Date().toISOString(),
         priceAcknowledged,
+        trackingToken:
+          typeof row.tracking_token === 'string' && row.tracking_token !== ''
+            ? row.tracking_token
+            : null,
+      }
+
+      if (confirmation.trackingToken) {
+        try {
+          sessionStorage.setItem(
+            'tokologue:last-tracking',
+            JSON.stringify({ token: confirmation.trackingToken, orderReference: confirmation.orderReference }),
+          )
+        } catch {
+          // sessionStorage unavailable (private mode); the in-session
+          // confirmation link below is the fallback.
+        }
       }
 
       submittedRef.current = true

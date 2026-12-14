@@ -22,18 +22,31 @@ vi.mock('../../lib/supabase', () => ({
   supabase: {
     rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
       rpcState.calls.push({ fn, args })
-      if (fn === 'list_seller_orders') {
+      if (fn === 'list_seller_orders' || fn === 'list_seller_orders_all') {
         if (rpcState.holdList) {
           await new Promise(() => {})
         }
         if (rpcState.listError) return { data: null, error: rpcState.listError }
         return { data: rpcState.listRows, error: null }
       }
-      if (fn === 'get_seller_order_counts') {
+      if (fn === 'get_seller_order_counts' || fn === 'get_seller_order_counts_all') {
         return { data: rpcState.countsRows, error: null }
       }
       return { data: null, error: null }
     }),
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        neq: vi.fn(() => ({
+          order: vi.fn(async () => ({
+            data: [
+              { id: 'shop-1', name: 'Corner Shop' },
+              { id: 'shop-2', name: 'Second Shop' },
+            ],
+            error: null,
+          })),
+        })),
+      })),
+    })),
   },
   isSupabaseConfigured: true,
 }))
@@ -71,6 +84,20 @@ function renderPage() {
   )
 }
 
+function renderSellerWidePage(initialEntry = '/workspace/orders') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/workspace/orders" element={<SellerOrdersPage />} />
+          <Route path="/workspace/shops/:shopId/orders" element={<SellerOrdersPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 function listCalls(): RpcCall[] {
   return rpcState.calls.filter((call) => call.fn === 'list_seller_orders')
 }
@@ -101,6 +128,7 @@ describe('SellerOrdersPage', () => {
     expect(await screen.findByText('ORD-ABCDEF0123456789')).toBeInTheDocument()
     expect(screen.getByText(/2 pending — awaiting review/)).toBeInTheDocument()
     expect(screen.getByText('Jane Muthoni · 2 items')).toBeInTheDocument()
+    expect(screen.getByText('WhatsApp +254712345678')).toBeInTheDocument()
     expect(screen.getByText('KES 400.00')).toBeInTheDocument()
 
     const link = screen.getByRole('link', { name: /ORD-ABCDEF0123456789/ })
@@ -163,5 +191,57 @@ describe('SellerOrdersPage', () => {
     await waitFor(() => {
       expect(listCalls().some((call) => call.args.p_offset === 20)).toBe(true)
     })
+  })
+
+  it('seller-wide route aggregates across shops with shop name and WhatsApp on each card', async () => {
+    rpcState.listRows = [
+      makeRow(),
+      makeRow({ order_id: 'order-2', order_reference: 'ORD-1111222233334444', shop_id: 'shop-2', shop_name: 'Second Shop' }),
+    ]
+    rpcState.countsRows = [{ status: 'pending', order_count: 5 }]
+    renderSellerWidePage()
+
+    expect(await screen.findByText('ORD-ABCDEF0123456789')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /ORD-1111222233334444/ })).toHaveTextContent('Second Shop')
+    expect(screen.getAllByText('WhatsApp +254712345678')).toHaveLength(2)
+    expect(screen.getByText(/5 pending — awaiting review/)).toBeInTheDocument()
+
+    const allListCalls = rpcState.calls.filter((call) => call.fn === 'list_seller_orders_all')
+    expect(allListCalls.length).toBeGreaterThan(0)
+    expect(allListCalls[0]?.args.p_shop_id).toBeNull()
+    expect(rpcState.calls.some((call) => call.fn === 'get_seller_order_counts_all')).toBe(true)
+
+    const link = screen.getByRole('link', { name: /ORD-1111222233334444/ })
+    expect(link).toHaveAttribute('href', '/workspace/shops/shop-2/orders/order-2')
+  })
+
+  it('seller-wide shop filter narrows via the server-side shop argument', async () => {
+    const user = userEvent.setup()
+    rpcState.listRows = [makeRow()]
+    renderSellerWidePage()
+    await screen.findByText('ORD-ABCDEF0123456789')
+
+    await user.selectOptions(screen.getByLabelText(/Filter by shop/), 'shop-2')
+
+    await waitFor(() => {
+      expect(
+        rpcState.calls.some(
+          (call) => call.fn === 'list_seller_orders_all' && call.args.p_shop_id === 'shop-2',
+        ),
+      ).toBe(true)
+    })
+  })
+
+  it('seller-wide route honours an initial ?shop= filter', async () => {
+    rpcState.listRows = [makeRow({ shop_id: 'shop-2', shop_name: 'Second Shop' })]
+    renderSellerWidePage('/workspace/orders?shop=shop-2')
+
+    await screen.findByText('ORD-ABCDEF0123456789')
+
+    expect(
+      rpcState.calls.some(
+        (call) => call.fn === 'list_seller_orders_all' && call.args.p_shop_id === 'shop-2',
+      ),
+    ).toBe(true)
   })
 })

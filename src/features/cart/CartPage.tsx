@@ -84,9 +84,9 @@ export function CartPage() {
         <section className="mt-6 rounded-2xl border border-line bg-white p-8 text-center shadow-soft">
           <ShoppingBag size={32} className="mx-auto text-muted" aria-hidden="true" />
           <p className="mt-3 text-base font-medium text-ink">Your cart is empty</p>
-          <p className="mt-1 text-sm text-muted">Browse products and add items when you are ready.</p>
-          <Link to="/discover?tab=products" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
-            Discover products
+          <p className="mt-1 text-sm text-muted">Browse shops and add items from a shop when you are ready.</p>
+          <Link to="/discover" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
+            Browse shops
           </Link>
         </section>
       </div>

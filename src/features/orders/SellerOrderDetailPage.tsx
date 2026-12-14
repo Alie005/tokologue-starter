@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { ArrowLeft, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Copy, Link2, MessageCircle } from 'lucide-react'
 import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
 import { Button } from '../../components/ui/Button'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
@@ -21,12 +21,25 @@ import {
   useAcceptOrder,
   useApproveOrderCancellation,
   useCancelOrder,
+  useIssueOrderTrackingToken,
+  useOrderTrackingStatus,
+  useReissueOrderTrackingToken,
   useRejectOrder,
   useRejectOrderCancellation,
   useRequestOrderCancellation,
+  useRevokeOrderTrackingToken,
   useSellerOrderDetail,
+  useSetOrderIssueReportStatus,
   useTransitionOrder,
 } from './useSellerOrders'
+import {
+  ISSUE_STATUS_LABELS,
+  buildTrackingUrl,
+  issueCategoryLabel,
+  type IssueCategory,
+} from '../tracking/tracking'
+
+type TrackingAction = 'generate' | 'reissue' | 'revoke'
 
 function prettyKey(key: string): string {
   return key
@@ -60,6 +73,16 @@ export function SellerOrderDetailPage() {
   const approveCancellationMutation = useApproveOrderCancellation()
   const rejectCancellationMutation = useRejectOrderCancellation()
   const cancelMutation = useCancelOrder()
+  const trackingStatusQuery = useOrderTrackingStatus(orderId)
+  const issueTokenMutation = useIssueOrderTrackingToken()
+  const reissueTokenMutation = useReissueOrderTrackingToken()
+  const revokeTokenMutation = useRevokeOrderTrackingToken()
+  const setIssueStatusMutation = useSetOrderIssueReportStatus()
+
+  const [armedTrackingAction, setArmedTrackingAction] = useState<TrackingAction | null>(null)
+  const [trackingError, setTrackingError] = useState<string | null>(null)
+  const [issuedLink, setIssuedLink] = useState<string | null>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
 
   const isPending =
     acceptMutation.isPending ||
@@ -68,7 +91,44 @@ export function SellerOrderDetailPage() {
     requestCancellationMutation.isPending ||
     approveCancellationMutation.isPending ||
     rejectCancellationMutation.isPending ||
-    cancelMutation.isPending
+    cancelMutation.isPending ||
+    issueTokenMutation.isPending ||
+    reissueTokenMutation.isPending ||
+    revokeTokenMutation.isPending ||
+    setIssueStatusMutation.isPending
+
+  async function runTrackingAction(action: TrackingAction) {
+    setTrackingError(null)
+    try {
+      if (action === 'generate') {
+        const token = await issueTokenMutation.mutateAsync(orderId)
+        setIssuedLink(buildTrackingUrl(token))
+        toast.success('Tracking link created. Copy it to share with the customer.')
+      } else if (action === 'reissue') {
+        const token = await reissueTokenMutation.mutateAsync(orderId)
+        setIssuedLink(buildTrackingUrl(token))
+        toast.success('New tracking link created. The previous link no longer works.')
+      } else {
+        await revokeTokenMutation.mutateAsync(orderId)
+        setIssuedLink(null)
+        toast.success('Tracking link revoked.')
+      }
+      setLinkCopied(false)
+      setArmedTrackingAction(null)
+    } catch (error) {
+      setTrackingError(getSellerOrderErrorMessage(error, 'Could not update the tracking link.'))
+    }
+  }
+
+  async function copyIssuedLink() {
+    if (!issuedLink) return
+    try {
+      await navigator.clipboard.writeText(issuedLink)
+      setLinkCopied(true)
+    } catch {
+      setLinkCopied(false)
+    }
+  }
 
   const stateReturnTo = (location.state as { ordersReturnTo?: unknown } | null)?.ordersReturnTo
   const ordersPath = `/workspace/shops/${shopId}/orders`
@@ -313,7 +373,11 @@ export function SellerOrderDetailPage() {
                   </p>
                   <p className="mt-0.5 text-xs text-muted">
                     {formatOrderDateTime(entry.createdAt)} ·{' '}
-                    {entry.actorKind === 'seller' ? 'Seller' : 'System'}
+                    {entry.actorKind === 'seller'
+                      ? 'Seller'
+                      : entry.actorKind === 'customer'
+                        ? 'Customer'
+                        : 'System'}
                   </p>
                   {entry.note ? (
                     <p className="mt-1 text-sm italic text-muted">“{entry.note}”</p>
@@ -322,6 +386,59 @@ export function SellerOrderDetailPage() {
               ))}
             </ol>
           </section>
+
+          {order.issueReports.length > 0 ? (
+            <section aria-label="Customer issue reports" className="rounded-2xl border border-line bg-white p-5">
+              <h2 className="text-base font-semibold">Customer issue reports</h2>
+              <ul className="mt-3 space-y-4">
+                {order.issueReports.map((report) => (
+                  <li key={report.id} className="rounded-xl bg-canvas px-4 py-3">
+                    <p className="text-sm font-semibold">
+                      {issueCategoryLabel(report.category as IssueCategory)}{' '}
+                      <span className="font-normal text-muted">
+                        · {ISSUE_STATUS_LABELS[report.status]} · {formatOrderDateTime(report.createdAt)}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-sm text-muted">{report.description}</p>
+                    {report.resolutionNote ? (
+                      <p className="mt-1 text-sm italic text-muted">“{report.resolutionNote}”</p>
+                    ) : null}
+                    {report.status !== 'resolved' ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button
+                          variant="secondary"
+                          disabled={setIssueStatusMutation.isPending}
+                          onClick={() =>
+                            setIssueStatusMutation.mutate(
+                              { reportId: report.id, status: 'reviewed', resolutionNote: null, orderId: order.orderId },
+                              { onError: () => toast.error('Could not update this report.') },
+                            )
+                          }
+                        >
+                          Mark reviewed
+                        </Button>
+                        <Button
+                          disabled={setIssueStatusMutation.isPending}
+                          onClick={() =>
+                            setIssueStatusMutation.mutate(
+                              { reportId: report.id, status: 'resolved', resolutionNote: null, orderId: order.orderId },
+                              { onError: () => toast.error('Could not update this report.') },
+                            )
+                          }
+                        >
+                          Mark resolved
+                        </Button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs leading-5 text-muted">
+                Reports are allegations from the customer, not confirmed findings. They do not
+                change the order status.
+              </p>
+            </section>
+          ) : null}
         </div>
 
         <div className="space-y-5">
@@ -341,6 +458,94 @@ export function SellerOrderDetailPage() {
             <p className="mt-2 text-xs leading-5 text-muted">
               Opens WhatsApp with a prefilled message. You review and send it yourself.
             </p>
+          </section>
+
+          <section aria-label="Tracking link" className="rounded-2xl border border-line bg-white p-5">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Link2 size={18} strokeWidth={1.8} aria-hidden="true" />
+              Tracking link
+            </h2>
+            {trackingStatusQuery.isLoading ? (
+              <p className="mt-2 text-sm text-muted" role="status">Checking tracking link…</p>
+            ) : trackingStatusQuery.data?.isActive ? (
+              <p className="mt-2 text-sm text-muted">
+                An active link exists
+                {trackingStatusQuery.data.activeCreatedAt
+                  ? ` (created ${formatOrderDateTime(trackingStatusQuery.data.activeCreatedAt)})`
+                  : ''}
+                . Reissuing replaces it — the previous link stops working immediately.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-muted">
+                No active tracking link for this order.
+                {trackingStatusQuery.data?.lastRevokedAt
+                  ? ` Last link revoked ${formatOrderDateTime(trackingStatusQuery.data.lastRevokedAt)}.`
+                  : ''}
+              </p>
+            )}
+            {trackingStatusQuery.isError ? (
+              <p role="alert" className="mt-2 text-sm font-medium text-red-800">
+                {getSellerOrderErrorMessage(trackingStatusQuery.error, 'Could not check the tracking link.')}
+              </p>
+            ) : null}
+
+            {issuedLink ? (
+              <div className="mt-3 rounded-xl bg-canvas px-3 py-2">
+                <p className="break-all text-xs">{issuedLink}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => void copyIssuedLink()}>
+                    <Copy size={16} strokeWidth={1.8} aria-hidden="true" />
+                    {linkCopied ? 'Copied' : 'Copy link'}
+                  </Button>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-muted">
+                  Shown once — copy and share it with the customer yourself (for example on
+                  WhatsApp). It cannot be retrieved again; reissue if needed.
+                </p>
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-col gap-2">
+              {trackingStatusQuery.data?.isActive ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={isPending}
+                    onClick={() => {
+                      setTrackingError(null)
+                      setArmedTrackingAction('reissue')
+                    }}
+                  >
+                    Reissue tracking link
+                  </Button>
+                  <Button
+                    variant="danger"
+                    disabled={isPending}
+                    onClick={() => {
+                      setTrackingError(null)
+                      setArmedTrackingAction('revoke')
+                    }}
+                  >
+                    Revoke tracking link
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  disabled={isPending || trackingStatusQuery.isLoading}
+                  onClick={() => {
+                    setTrackingError(null)
+                    setArmedTrackingAction('generate')
+                  }}
+                >
+                  Generate tracking link
+                </Button>
+              )}
+            </div>
+            {trackingError ? (
+              <p role="alert" className="mt-2 text-sm font-medium text-red-800">
+                {trackingError}
+              </p>
+            ) : null}
           </section>
 
           {actions.length > 0 ? (
@@ -412,6 +617,43 @@ export function SellerOrderDetailPage() {
           if (!isPending) {
             setArmedAction(null)
             setDialogError(null)
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={armedTrackingAction !== null}
+        title={
+          armedTrackingAction === 'generate'
+            ? 'Generate a tracking link?'
+            : armedTrackingAction === 'reissue'
+              ? 'Reissue the tracking link?'
+              : 'Revoke the tracking link?'
+        }
+        description={
+          armedTrackingAction === 'generate'
+            ? 'Create a private link the customer can use to track this order. You will be shown the link once to copy and share.'
+            : armedTrackingAction === 'reissue'
+              ? 'The current link will stop working immediately and a new link will be shown once. Share the new link with the customer yourself.'
+              : 'The customer will no longer be able to track this order with the current link. You can generate a new one later.'
+        }
+        confirmLabel={
+          armedTrackingAction === 'generate'
+            ? 'Generate link'
+            : armedTrackingAction === 'reissue'
+              ? 'Reissue link'
+              : 'Revoke link'
+        }
+        variant={armedTrackingAction === 'revoke' ? 'danger' : 'primary'}
+        isPending={isPending}
+        error={trackingError}
+        onConfirm={() => {
+          if (armedTrackingAction) void runTrackingAction(armedTrackingAction)
+        }}
+        onCancel={() => {
+          if (!isPending) {
+            setArmedTrackingAction(null)
+            setTrackingError(null)
           }
         }}
       />

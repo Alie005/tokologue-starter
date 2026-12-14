@@ -11,8 +11,8 @@ function actionIds(status: Parameters<typeof actionsForOrder>[0], method: 'deliv
 }
 
 describe('actionsForOrder', () => {
-  it('offers accept, reject, and cancellation recording for pending orders', () => {
-    expect(actionIds('pending', 'collection')).toEqual(['accept', 'reject', 'request_cancellation'])
+  it('offers accept, reject, cancellation recording, and cancel-on-behalf for pending orders', () => {
+    expect(actionIds('pending', 'collection')).toEqual(['accept', 'reject', 'request_cancellation', 'cancel'])
     const reject = actionsForOrder('pending', 'collection').find((a) => a.id === 'reject')
     expect(reject?.requiresReason).toBe(true)
     expect(actionsForOrder('pending', 'collection').find((a) => a.id === 'accept')?.requiresReason).toBe(false)
@@ -35,10 +35,11 @@ describe('actionsForOrder', () => {
     expect(actionIds('out_for_delivery', 'delivery')).toEqual(['completed', 'cancel'])
   })
 
-  it('only allows approve/reject while a cancellation is requested', () => {
+  it('allows approve/reject plus direct cancel-on-behalf while a cancellation is requested', () => {
     expect(actionIds('cancellation_requested', 'collection')).toEqual([
       'approve_cancellation',
       'reject_cancellation',
+      'cancel',
     ])
   })
 
@@ -48,10 +49,14 @@ describe('actionsForOrder', () => {
     expect(actionIds('cancelled', 'collection')).toEqual([])
   })
 
-  it('requires a reason for direct cancellation', () => {
+  it('labels direct cancellation exactly as cancel-on-behalf and requires a reason', () => {
     const cancel = actionsForOrder('accepted', 'collection').find((a) => a.id === 'cancel')
+    expect(cancel?.label).toBe('Cancel on behalf of customer')
     expect(cancel?.requiresReason).toBe(true)
     expect(cancel?.variant).toBe('danger')
+    expect(actionsForOrder('pending', 'delivery').find((a) => a.id === 'cancel')?.label).toBe(
+      'Cancel on behalf of customer',
+    )
   })
 })
 

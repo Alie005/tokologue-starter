@@ -251,7 +251,7 @@ describe('App', () => {
       </MemoryRouter></QueryClientProvider>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'Find products and shops' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Browse shops' })).toBeInTheDocument()
     const sellerLinks = screen.getAllByRole('link', { name: 'Seller sign in' })
     expect(sellerLinks.length).toBeGreaterThanOrEqual(1)
     sellerLinks.forEach((link) => expect(link).toHaveAttribute('href', '/auth'))

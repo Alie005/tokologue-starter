@@ -56,9 +56,27 @@ export interface SellerOrderItemSnapshot {
 export interface SellerOrderHistoryEntry {
   previousStatus: OrderStatus | null
   newStatus: OrderStatus
-  actorKind: 'seller' | 'system'
+  actorKind: 'seller' | 'system' | 'customer'
   note: string | null
   createdAt: string
+}
+
+export interface OrderIssueReport {
+  id: string
+  category: string
+  description: string
+  status: 'open' | 'reviewed' | 'resolved'
+  resolutionNote: string | null
+  handledAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OrderTrackingSummary {
+  isActive: boolean
+  activeCreatedAt: string | null
+  lastRevokedAt: string | null
+  tokensIssued: number
 }
 
 export interface SellerOrderDetail {
@@ -88,6 +106,8 @@ export interface SellerOrderDetail {
   updatedAt: string
   items: SellerOrderItemSnapshot[]
   history: SellerOrderHistoryEntry[]
+  issueReports: OrderIssueReport[]
+  tracking: OrderTrackingSummary
 }
 
 export type SellerOrderActionId =
@@ -133,13 +153,13 @@ export function actionsForOrder(
   }
   const cancel: SellerOrderAction = {
     id: 'cancel',
-    label: 'Cancel order',
+    label: 'Cancel on behalf of customer',
     variant: 'danger',
     requiresReason: true,
-    confirmTitle: 'Cancel this order?',
+    confirmTitle: 'Cancel on behalf of customer?',
     confirmDescription:
-      'The order will be cancelled and any stock deducted at acceptance will be restored immediately. This cannot be undone.',
-    successMessage: 'Order cancelled and deducted stock restored.',
+      'Cancel this order at the customer\u2019s request (for example, they contacted you by WhatsApp or phone). A reason is required. Any stock deducted at acceptance will be restored immediately. This cannot be undone.',
+    successMessage: 'Order cancelled on behalf of the customer.',
   }
   const complete: SellerOrderAction = {
     id: 'completed',
@@ -175,6 +195,7 @@ export function actionsForOrder(
           successMessage: 'Order rejected.',
         },
         cancellationRequest,
+        cancel,
       ]
     case 'accepted':
       return [
@@ -242,6 +263,7 @@ export function actionsForOrder(
           confirmDescription: 'The order returns to its previous status and fulfilment can continue.',
           successMessage: 'Cancellation request rejected. The order continues.',
         },
+        cancel,
       ]
     default:
       return []

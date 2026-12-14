@@ -10,6 +10,7 @@ const rpcState = vi.hoisted(() => ({
   detail: null as Record<string, unknown> | null,
   detailError: null as { message: string } | null,
   mutationError: null as { message: string } | null,
+  trackingStatus: null as Record<string, unknown> | null,
   calls: [] as Array<{ fn: string; args: Record<string, unknown> }>,
 }))
 
@@ -20,6 +21,21 @@ vi.mock('../../lib/supabase', () => ({
       if (fn === 'get_seller_order_detail') {
         if (rpcState.detailError) return { data: null, error: rpcState.detailError }
         return { data: rpcState.detail, error: null }
+      }
+      if (fn === 'get_order_tracking_status') {
+        return {
+          data: rpcState.trackingStatus ?? {
+            is_active: false,
+            active_created_at: null,
+            last_revoked_at: null,
+            tokens_issued: 0,
+          },
+          error: null,
+        }
+      }
+      if (fn === 'issue_order_tracking_token' || fn === 'reissue_order_tracking_token') {
+        if (rpcState.mutationError) return { data: null, error: rpcState.mutationError }
+        return { data: 'b'.repeat(64), error: null }
       }
       if (rpcState.mutationError) return { data: null, error: rpcState.mutationError }
       return { data: [{ status: 'accepted' }], error: null }
@@ -107,6 +123,7 @@ beforeEach(() => {
   rpcState.detail = makeDetail()
   rpcState.detailError = null
   rpcState.mutationError = null
+  rpcState.trackingStatus = null
   rpcState.calls = []
 })
 
@@ -235,12 +252,102 @@ describe('SellerOrderDetailPage', () => {
     renderDetail()
     await screen.findByText('Canvas Tote')
 
-    expect(screen.queryByRole('button', { name: /Accept order|Start processing|Mark completed|Cancel order/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Accept order|Start processing|Mark completed|Cancel on behalf of customer/ })).not.toBeInTheDocument()
   })
 
   it('shows an error state when the order cannot be loaded', async () => {
     rpcState.detailError = { message: 'You do not have permission to manage orders for this shop.' }
     renderDetail()
     expect(await screen.findByText('Could not load this order')).toBeInTheDocument()
+  })
+
+  it('reissues the tracking link and shows the new link once', async () => {
+    const user = userEvent.setup()
+    rpcState.trackingStatus = {
+      is_active: true,
+      active_created_at: '2026-12-12T10:31:00.000Z',
+      last_revoked_at: null,
+      tokens_issued: 1,
+    }
+    renderDetail()
+    await screen.findByText('Canvas Tote')
+    expect(await screen.findByText(/An active link exists/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reissue tracking link' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/stop working immediately/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Reissue link' }))
+
+    await waitFor(() => {
+      expect(mutationCalls('reissue_order_tracking_token')).toHaveLength(1)
+    })
+    expect(await screen.findByText(new RegExp(`/track/${'b'.repeat(64)}`))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Copy link/ })).toBeInTheDocument()
+  })
+
+  it('generates a tracking link when none is active', async () => {
+    const user = userEvent.setup()
+    renderDetail()
+    await screen.findByText('Canvas Tote')
+    expect(await screen.findByText(/No active tracking link/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Generate tracking link' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Generate link' }))
+
+    await waitFor(() => {
+      expect(mutationCalls('issue_order_tracking_token')).toHaveLength(1)
+    })
+  })
+
+  it('revokes the active tracking link through a confirmation dialog', async () => {
+    const user = userEvent.setup()
+    rpcState.trackingStatus = {
+      is_active: true,
+      active_created_at: '2026-12-12T10:31:00.000Z',
+      last_revoked_at: null,
+      tokens_issued: 2,
+    }
+    renderDetail()
+    await screen.findByText('Canvas Tote')
+    await screen.findByText(/An active link exists/)
+
+    await user.click(screen.getByRole('button', { name: 'Revoke tracking link' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Revoke link' }))
+
+    await waitFor(() => {
+      expect(mutationCalls('revoke_order_tracking_token')).toHaveLength(1)
+    })
+  })
+
+  it('shows customer issue reports and can mark one resolved', async () => {
+    const user = userEvent.setup()
+    rpcState.detail = makeDetail({
+      issue_reports: [
+        {
+          id: 'report-1',
+          category: 'damaged',
+          description: 'The bag arrived torn.',
+          status: 'open',
+          resolution_note: null,
+          handled_at: null,
+          created_at: '2026-12-12T12:00:00.000Z',
+          updated_at: '2026-12-12T12:00:00.000Z',
+        },
+      ],
+    })
+    renderDetail()
+    await screen.findByText('The bag arrived torn.')
+    expect(screen.getByText('Customer issue reports')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Mark resolved' }))
+    await waitFor(() => {
+      expect(mutationCalls('set_order_issue_report_status')).toHaveLength(1)
+    })
+    expect(mutationCalls('set_order_issue_report_status')[0].args).toMatchObject({
+      p_report_id: 'report-1',
+      p_status: 'resolved',
+    })
   })
 })

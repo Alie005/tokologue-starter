@@ -52,14 +52,14 @@ Quoted or summarised from the PRD. Everything in this document serves these fact
 - **No customer accounts.** Customers are guests. There is no "customer login", "my account", "my orders" list or customer list for the seller. (So the sidebar must never contain a "Customers" item.)
 - **No payment processing and no delivery service** by Tokologue. Copy must never imply Tokologue takes payment or delivers.
 - **Guest checkout:** name and WhatsApp number (no OTP/SMS verification) before submission; **one order = one shop**; fulfilment is delivery or collection as configured by the shop; submission creates a **Pending** order (not an accepted one).
-- **Guest confirmation is in-session only (Phase 7):** order reference returned from submission; no anonymous order-reference lookup, tracking token or tracking page. **Private tracking link** per order is Phase 9 only; customers will check status by visiting it. **No automated email/SMS/WhatsApp notifications** in the initial release; the seller sees **dashboard order indicators** instead.
+- **Guest confirmation is in-session (Phase 7) plus a private tracking link (Phase 9):** order reference and the raw tracking token are returned once from submission and shown on the confirmation page (also kept for the tab session so a refresh still finds the link). There is no anonymous order-reference lookup. **Private tracking link** per order: customers check status by visiting it; sellers generate/reissue/revoke it from the order page and share it manually. **No automated email/SMS/WhatsApp notifications** in the initial release; the seller sees **dashboard order indicators** instead.
 - **Shop states:** Draft, Published, Unlisted, Temporarily closed, Suspended, Deleted. Unlisted shops work by direct link but are not in discovery. Temporarily closed shops stay visible but cannot take new orders. Shop name can change; the public URL stays stable.
 - **One 30-day trial** starts when the seller explicitly publishes their first shop; it is shared by all shops of the seller account.
 - **Inventory** is tracked or untracked per product. Zero-stock products may stay visible with ordering disabled.
 - **Complaints are allegations, not findings.** Never show raw complaint counts as proof of misconduct.
 - **Currency is KES**, money is never floating point.
 
-**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–6 are built (database/auth/shops/catalogue/inventory/discovery). Phase 7 cart/checkout/order creation is built (guest checkout, WhatsApp number, no OTP). Phase 8 seller order management is built on staging (shop-scoped orders list/detail, accept/reject/progress/cancellation via confirmation dialogs, pending-count badge in seller nav). Phases 9–12 (guest tracking, subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
+**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–8 are built (database/auth/shops/catalogue/inventory/discovery/checkout/order management). Phase 9 guest tracking is built on staging (public `/track/:token` page, receipt confirmation, customer cancellation requests, issue reports, seller link management). Phases 10–12 (subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
 
 ---
 
@@ -99,7 +99,7 @@ Use nested routes with layout routes and `<Outlet />`. The tree below shows **to
     <Route path="/shop/:slug/products/:productId" element={<StorefrontProductPage />} />
     {/* [PHASE 6] /discover, /search */}
     {/* [PHASE 7] /shop/:slug/cart, /shop/:slug/checkout, /shop/:slug/order-confirmed */}
-    {/* [PHASE 9] /track/:token  (private tracking link) */}
+        <Route path="/track/:token" element={<TrackingPage />} /> {/* [PHASE 9] private tracking link; token never in title/analytics */}
   </Route>
 
   {/* SELLER CONSOLE: signed in */}
@@ -592,15 +592,15 @@ Tags: **[BUILT]** exists now (restructure for UX only). **[PHASE n]** not yet bu
 | **How to buy before checkout exists** | Keep the **current meaning** of the page text: Tokologue does not take payment or arrange delivery; to buy, contact the shop. Show the **shop's existing contact links** (the same ones already on the shop page) under "Contact this shop" | This only relocates information that already exists. **No prefilled messages, no new "order" buttons, no new behaviour.** Owner confirms in §14 |
 | Price clarity | Price is large, in KES, with "From" when options differ | Use `formatKes`; never format money by hand |
 
-### 8.8 Customer: discovery **[PHASE 6, spec only]**
+### 8.8 Customer: discovery **[BUILT — shop-first per Phase 8/9 corrections]**
 
 | Scenario | Implementation |
 |---|---|
-| Central directory | Public page listing published, **listed** shops (Unlisted excluded per PRD); card = name, description snippet, product count |
-| Global product search | Search box (phone: sticky at top); results are products from published shops, each card shows the **shop name**; hidden/archived products excluded |
-| Out-of-stock results | Visible with ordering disabled |
+| Central directory | Public page listing published, **listed** shops (Unlisted excluded per PRD); card = name, description snippet, product count. **Shop-first decision (corrections): no global cross-shop product feed, product-discovery tab, or global product search exists in the UI** — `useDiscoveryProducts` and the Products nav links were removed; legacy `?tab=products` URLs land on shop browsing. Direct product URLs, share links, and in-shop browsing/search are unchanged. (The `search_discovery_products` database RPC remains but has no frontend caller.) |
+| Global product search | Removed (see above). Product search lives inside each shop |
+| Out-of-stock results | Visible with ordering disabled (in-shop) |
 | Wishlist for unavailable products | PRD says entries may exist but there are no customer accounts: **storage and UX to be decided by the owner (§14). Do not design or build it now** |
-| No results | "No products match 'x'." + clear search |
+| No results | "No published shops match your search." + clear search |
 
 ### 8.9 Customer: cart and checkout **[PHASE 7]**
 
@@ -617,32 +617,34 @@ Tags: **[BUILT]** exists now (restructure for UX only). **[PHASE n]** not yet bu
 | Price or availability changed | Blocking message listing what changed; customer must **explicitly acknowledge updated prices** to continue | Backend is authoritative (`PRICE_CHANGED`); frontend shows updated prices and retries only after acknowledgement. Never silently accept changed prices. |
 | Shop closed/expired/unavailable | Clear "not accepting orders" message; cart kept | Submit disabled/blocked with visible reason |
 | Submit | Button locked while submitting, stable idempotency key per attempt | Network/timeout retry reuses same idempotency key; no duplicate order on retry. Cart cleared only after confirmed success. |
-| Confirmation | In-session confirmation: order reference, shop, submitted summary, status Pending | No public order-lookup endpoint, no anonymous PII lookup, no tracking token/page. Confirmation is shown after successful submit; refresh does not expose an insecure lookup. |
+| Confirmation | In-session confirmation: order reference, shop, submitted summary, status Pending, plus the private tracking link (open/copy) | No public order-lookup endpoint and no anonymous PII lookup; the tracking token (returned once) is the only recovery path, kept for the tab session so refresh still works without any server-side lookup by reference. |
 
-### 8.10 Customer: guest tracking **[PHASE 9, spec only]**
+### 8.10 Customer: guest tracking **[PHASE 9, built on staging]**
 
 | Scenario | Implementation |
 |---|---|
-| Open tracking link | Status, order summary and a plain-language **status timeline** (Pending, Accepted, Processing, Ready for collection / Out for delivery, Completed; or Rejected / Cancelled) |
-| Checking for updates | No notifications exist: show "Last updated …" and a **Refresh** button; refetch on window focus |
-| Request cancellation | Button with a short reason; states: requested (seller must respond where preparation/delivery has begun), approved, declined |
-| Completed but not received | "Report a problem" action (PRD) |
-| Link revoked or invalid | Generic "This tracking link isn't valid" with no detail about whether an order exists |
-| Privacy | Show only this order's safe information; never other orders |
+| Open tracking link | `/track/:token` (no login): order reference, shop, status badge, item snapshots with prices/totals, fulfilment details, and a plain-language **status timeline** (actor shown as Seller / Customer / Tokologue). Built from immutable snapshots, so it works after catalogue edits |
+| Checking for updates | No notifications exist; the query refetches on window focus (per-query override). No polling |
+| Confirm receipt | Shown only when ready for collection / out for delivery; `ConfirmDialog` → order moves to Completed with a customer history entry. Repeating is idempotent. Never shown for other states |
+| Request cancellation | Button (Pending/Accepted/Processing only) with optional reason in a confirmation dialog; states the seller decides and no stock moves until approval. While pending, the tracking page shows a "seller will review" banner and the seller's accept is blocked server-side |
+| Report a problem | Issue form (category: not received / incorrect / missing / damaged / other + description ≤1000 chars) on every tracking page; idempotent submission, own prior reports listed with status. Seller-visible on the order page; never changes status/stock |
+| Link revoked or invalid | One generic "This tracking link isn't valid" state for malformed, unknown, revoked or replaced tokens — no detail about whether an order exists. Malformed tokens never reach the backend |
+| Privacy | Only this order's safe information (customer name shown; WhatsApp number, internal ids and token hashes never); no third-party resources; `referrer=no-referrer` document-wide so the token cannot leak via Referer |
 
 ### 8.11 Seller: orders **[PHASE 8, built on staging]**
 
 | Scenario | Implementation |
 |---|---|
-| New orders arrive | No emails/SMS/WhatsApp (PRD). **Indicators only:** a pending-count badge on the Orders nav item (real count from `get_seller_order_counts`). No polling added in Phase 8; counts refresh on navigation/invalidation |
-| Orders list | Shop-scoped (`/workspace/shops/:shopId/orders`): status chips with counts, fulfilment filter, debounced search (reference/customer/product), date range, pagination in URL (`status`, `fulfillment`, `q`, `from`, `to`, `page`); card = reference, customer name, items, total, status, time; pending banner |
+| New orders arrive | No emails/SMS/WhatsApp (PRD). **Indicators only:** a pending-count badge on the Orders nav item (seller-wide count across all managed shops from `get_seller_order_counts_all`). No polling; counts refresh on navigation/invalidation |
+| Orders list | Seller-wide (`/workspace/orders`, Phase 8/9 corrections): aggregates all managed shops with a Shop filter (All shops default; `?shop=` in URL), status chips with seller-wide counts, fulfilment filter, debounced search (reference/customer name/WhatsApp in any local or international form/product title), date range, pagination in URL (`status`, `fulfillment`, `q`, `from`, `to`, `page`, `shop`); card = reference, customer name, items, **shop name, customer WhatsApp**, total, status, time; pending banner. The shop-scoped list (`/workspace/shops/:shopId/orders`) remains as the in-shop contextual shortcut with the same filters minus the shop selector |
 | Order page | Items (snapshot titles/variants/prices), customer details with seller-initiated **Message on WhatsApp** click-to-chat, fulfilment/delivery details, totals (delivery fee `0` shows "To be confirmed by seller"; collection shows "Not applicable"), status history timeline (timestamp + actor) |
 | Accept | `ConfirmDialog` stating tracked stock will be deducted; all-or-nothing. If a tracked item is short, the structured error (product/variant, requested, available) is shown **in the dialog** and nothing was accepted |
 | Reject | Dialog with **required reason** in the note field (Phase 8 implementation; server also requires it) |
 | Progress | One next-step button at a time (Start processing → Ready for collection / Out for delivery → Mark completed) |
-| Cancellation requested by customer | Recorded by the seller after customer contact; banner on the order with Approve / Reject request; **acceptance is blocked server-side** until resolved |
-| Seller cancels | Dialog with **required reason**; restores previously deducted stock exactly once |
-| Tracking link | Phase 9 — not built in Phase 8; no `Copy tracking link`/`Reissue`/`Revoke` actions shown |
+| Cancellation requested by customer | Customer can now self-request via the tracking link (Phase 9) or the seller records it after contact; banner on the order with Approve / Reject request; **acceptance is blocked server-side** until resolved |
+| Seller cancels | **Cancel on behalf of customer** (Phase 8/9 corrections): distinct danger action with confirmation dialog and **required reason (≤500 chars)**; available from pending, accepted, processing, ready/out, and cancellation-requested (resolves the request directly to Cancelled); restores previously deducted stock exactly once, writes one seller-actor history row; no new status. The customer tracking-link request flow (approve/reject) remains unchanged and distinct |
+| Tracking link | **Phase 9 card on the order page:** shows active/inactive state (created/revoked times, links issued), Generate / Reissue / Revoke behind confirmation dialogs; a newly issued link is shown once in the card with a Copy button (raw token lives only in that local state — never in query cache or list/detail data). Reissue immediately invalidates the previous link. The seller shares it manually (e.g. WhatsApp); nothing is auto-sent |
+| Issue reports | Customer reports from the tracking page appear on the order page with Mark reviewed / Mark resolved actions; copy states reports are allegations |
 | Delivery fee | As §8.9: never presented as free (see Order page row) |
 
 ### 8.12 Complaints and moderation

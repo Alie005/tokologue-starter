@@ -21,4 +21,6 @@ export interface OrderConfirmation {
   subtotalMinor: number
   submittedAt: string
   priceAcknowledged: boolean
+  /** Raw tracking token returned once by create_order; null on idempotent replay. */
+  trackingToken?: string | null
 }

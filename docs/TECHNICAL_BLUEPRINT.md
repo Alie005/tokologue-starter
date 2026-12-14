@@ -57,7 +57,7 @@ Supabase responsibilities:
 - PostgreSQL: authoritative business data and transactional operations.
 - Auth: seller authentication.
 - Storage: product images and approved evidence uploads.
-- Edge Functions: subscription webhooks, guest tracking token handling (Phase 9) and sensitive workflows where appropriate. No OTP orchestration.
+- Edge Functions: subscription webhooks and sensitive workflows where appropriate. No OTP orchestration. Guest tracking is implemented as database RPCs (no Edge Function): token generation, hashing, resolution and lifecycle all run inside PostgreSQL transactions.
 
 Never expose a service-role key in frontend code.
 
@@ -84,7 +84,7 @@ Define the final schema incrementally in migrations. Do not create every table i
 - RLS policies must prevent cross-seller access.
 - Public reads expose only published, customer-safe shop/product information.
 - Admin access must use explicit roles and least privilege.
-- Guest tracking must validate a high-entropy token server-side and return only the relevant order's safe tracking view (Phase 9; no anonymous order-reference lookup).
+- Guest tracking tokens are bearer credentials validated server-side: `resolve_tracking_token` hashes the presented token (SHA-256, built-in) and matches it against `order_tracking_tokens.token_hash`; the public RPCs then return only the associated order's safe tracking view (Phase 9; no anonymous order-reference lookup, no table grants to anon).
 
 ## 7. Critical workflows
 
@@ -93,7 +93,7 @@ Define the final schema incrementally in migrations. Do not create every table i
 2. Validate shop can accept orders.
 3. Revalidate products, variants, prices and availability.
 4. Create immutable order and item snapshots. Do not reserve or deduct inventory at submission; deduction occurs on seller acceptance (Phase 8).
-5. Return the order reference for in-session confirmation only. No anonymous order-reference lookup, tracking token, or tracking URL in Phase 7 (tracking token/URL is Phase 9).
+5. Return the order reference for in-session confirmation, plus the raw tracking token exactly once (`tracking_token`) since Phase 9; the database stores only its SHA-256 hash and idempotent replays return a null token. No anonymous order-reference lookup exists.
 
 ### Order acceptance (Phase 8 — implemented)
 1. Verify seller shop membership (`is_shop_member`) and order state; lock the order row (`SECURITY DEFINER` RPCs only — direct `anon`/`authenticated` writes on `orders`/`order_items` are revoked; seller UI never writes tables directly).
@@ -109,6 +109,20 @@ Define the final schema incrementally in migrations. Do not create every table i
 3. Record cancellation decision and reason in append-only history.
 4. Restore eligible stock through `apply_inventory_restoration`, only for quantities previously deducted, exactly once.
 5. Fulfilment transitions are fulfilment-specific: `ready_for_collection` only for collection orders, `out_for_delivery` only for delivery orders; `completed` is terminal (seller-marked; customer confirmation/issue reporting is Phase 9).
+
+### Guest tracking (Phase 9 — implemented)
+1. Tokens are 64 lowercase hex chars from two `gen_random_uuid()` values (~244 bits of CSPRNG entropy, no identifiers embedded). Only `encode(sha256(token),'hex')` is stored (`order_tracking_tokens`); a fast digest is correct here because the token is a high-entropy random value, not a human password, and no external pepper/secret is required. Raw tokens are returned once by `create_order`/`issue_order_tracking_token`/`reissue_order_tracking_token` and never stored, logged, cached in query data, or returned by read RPCs.
+2. At most one active token per order (partial unique index on `order_id where revoked_at is null`); issuance/reissue/revoke lock the order row and verify shop membership. Reissue revokes-then-inserts in one transaction, so failure keeps the previous link (fail-safe). Tokens do not expire (no requirement establishes a lifetime).
+3. Public RPCs (`get_tracking_order`, `confirm_tracking_receipt`, `request_tracking_cancellation`, `submit_tracking_issue`) resolve the token server-side, lock the order, and return/accept only the permitted tracking payload (immutable snapshots; no internal ids, no WhatsApp number, no hashes). Invalid/revoked/guessed tokens are indistinguishable; `get_tracking_order` returns null for them and counts failures per token hash in `tracking_attempt_limits` (refused after 30 failures/15 min for that hash — the counter must not be raised over, or the transaction would roll it back; see migration 202612140002). Issue reports are capped at 5 new reports per order per hour and deduped by a client submission key.
+4. Receipt confirmation moves `ready_for_collection`/`out_for_delivery` → `completed` with a `customer` history actor; already-completed is an idempotent no-op. Customer cancellation requests enter the unchanged Phase 8 `cancellation_requested` flow (seller approve invokes the existing atomic restore; rejection returns the prior status). Issue reports never change status or stock.
+5. The tracking page (`/track/:token`) is public with no third-party resources; `index.html` sets `<meta name="referrer" content="no-referrer">` so the token is not leaked via Referer. API `Cache-Control` headers must be set by the hosting layer at deployment time and are not implemented in SQL.
+
+### Phase 8/9 corrections (implemented on staging — migration 202612140003)
+1. Seller-wide order reads: `list_seller_orders_all(p_shop_id uuid null, ...)` and `get_seller_order_counts_all(p_shop_id uuid null)` have the same return shape/filters as the shop-scoped RPCs but scope rows by `public.is_shop_member(shop_id)` resolved from `auth.uid()` server-side; a non-null `p_shop_id` outside that scope raises `42501`. Client-supplied ids are never trusted for scope. Shop-scoped `list_seller_orders`/`get_seller_order_counts` are unchanged in signature and remain the in-shop shortcut.
+2. Search normalization: both list RPCs match WhatsApp searches by exact equality against `public.normalize_whatsapp_number(search)` (the Phase 7 normalizer: `07...`/`01...` → `+254...`, `254...`, `+254...`, `00...`, other E.164), with a digits-substring fallback for partial numbers. Both also match ordered product snapshot titles. Stored numbers are never rewritten.
+3. Cancel on behalf of customer: `cancel_order` additionally accepts `pending` (it already accepted `accepted`/`processing`/`ready_for_collection`/`out_for_delivery`/`cancellation_requested`). Same transaction: order-row lock, membership check, required reason ≤500, `restore_order_stock` (previously deducted quantities only, exactly once — a no-op for pending orders), status → `cancelled`, one seller-actor history row. From `cancellation_requested` it resolves the customer's request directly to Cancelled with a single history row (no duplicate approve step); the tracking-page request → approve/reject flow is unchanged. No new status.
+4. Workstream C (acceptance consistency) finding: controlled SQL evidence (phase89_corrections.sql) shows a failed multi-item acceptance leaves the order `pending`, deducts nothing, and writes no accepted history; after replenishment the same acceptance succeeds and deducts all items exactly once; a second acceptance is refused without re-deducting. Classification: **not a database transaction defect** — `accept_order` is a single transaction with the stock pre-check before any deduction. The frontend acceptance flow is non-optimistic (status comes from server refetch), so any observed "Accepted after stock error" is a stale-presentation issue (classification B/C), not data corruption; no DB change was made for C. Manual browser reproduction in the owner environment is still recommended.
+5. Discovery frontend is shop-first: `useDiscoveryProducts`/`DiscoveryTab` and all `/discover?tab=products` links were removed; `/discover` lists shops only (`list_discovery_shops`). The `search_discovery_products` RPC remains in the database with no frontend caller; direct product/shop URLs and in-shop search are unaffected.
 
 ### Subscription events
 - Verify provider webhook authenticity.

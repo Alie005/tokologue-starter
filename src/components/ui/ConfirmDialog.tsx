@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Button } from './Button'
 import { useNativeDialog } from './useNativeDialog'
 
@@ -13,6 +13,7 @@ interface ConfirmDialogProps {
   error?: string | null
   onConfirm: () => void
   onCancel: () => void
+  children?: ReactNode
 }
 
 export function ConfirmDialog({
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   error = null,
   onConfirm,
   onCancel,
+  children,
 }: ConfirmDialogProps) {
   const titleId = useId()
   const descriptionId = useId()
@@ -54,6 +56,7 @@ export function ConfirmDialog({
             {error}
           </p>
         ) : null}
+        {children}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onCancel} disabled={isPending} data-autofocus="">
             {cancelLabel}

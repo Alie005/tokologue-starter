@@ -16,7 +16,6 @@ export function StorefrontLayout() {
   const location = useLocation()
   const { summary } = useCart()
   const isDiscoverPath = location.pathname === '/discover'
-  const isShopsTab = isDiscoverPath && new URLSearchParams(location.search).get('tab') === 'shops'
   const isSignedIn = status === 'signed-in'
 
   return (
@@ -32,16 +31,9 @@ export function StorefrontLayout() {
 
           <nav aria-label="Customer" className="order-3 flex w-full items-center gap-1 sm:order-none sm:ml-4 sm:w-auto">
             <NavLink
-              to="/discover?tab=products"
-              aria-current={isDiscoverPath && !isShopsTab ? 'page' : undefined}
-              className={discoveryLinkClass(isDiscoverPath && !isShopsTab)}
-            >
-              Products
-            </NavLink>
-            <NavLink
-              to="/discover?tab=shops"
-              aria-current={isShopsTab ? 'page' : undefined}
-              className={discoveryLinkClass(isShopsTab)}
+              to="/discover"
+              aria-current={isDiscoverPath ? 'page' : undefined}
+              className={discoveryLinkClass(isDiscoverPath)}
             >
               Shops
             </NavLink>
@@ -92,8 +84,7 @@ export function StorefrontLayout() {
             Tokologue connects customers directly with sellers. We do not process payments or arrange delivery.
           </p>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-1">
-            <Link to="/discover?tab=products" className="font-semibold text-brand-dark hover:underline">Products</Link>
-            <Link to="/discover?tab=shops" className="font-semibold text-brand-dark hover:underline">Shops</Link>
+            <Link to="/discover" className="font-semibold text-brand-dark hover:underline">Browse shops</Link>
             <Link to={isSignedIn ? '/workspace' : '/auth'} className="font-semibold text-brand-dark hover:underline">
               {isSignedIn ? 'Seller workspace' : 'Seller sign in'}
             </Link>

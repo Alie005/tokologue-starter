@@ -6,8 +6,7 @@ import { Drawer } from '../../components/ui/Drawer'
 import { useAuth } from '../../features/auth/auth-context'
 import { SignOutButton } from '../../features/auth/SignOutButton'
 import { useSellerAccounts } from '../../features/shops/useSellerAccounts'
-import { useCurrentShop } from '../../features/shops/useCurrentShop'
-import { useSellerOrderCounts } from '../../features/orders/useSellerOrders'
+import { useSellerOrderCountsAll } from '../../features/orders/useSellerOrders'
 
 interface NavItem {
   label: string
@@ -43,8 +42,7 @@ export function SellerLayout() {
   const { user } = useAuth()
   const { pathname } = useLocation()
   const { data: sellerAccounts = [] } = useSellerAccounts()
-  const { shopId: currentShopId } = useCurrentShop()
-  const { data: orderCounts } = useSellerOrderCounts(currentShopId)
+  const { data: orderCounts } = useSellerOrderCountsAll(null)
   const pendingOrderCount = orderCounts?.pending ?? 0
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const primaryAccount = sellerAccounts[0] ?? null

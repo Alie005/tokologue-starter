@@ -8,6 +8,7 @@ export function titleForPath(pathname: string): string {
   if (pathname === '/cart') return 'Cart · Tokologue'
   if (pathname === '/checkout') return 'Checkout · Tokologue'
   if (pathname === '/order/confirmation') return 'Order confirmation · Tokologue'
+  if (pathname.startsWith('/track/')) return 'Order tracking · Tokologue'
   if (pathname === '/auth') return 'Sign in · Tokologue'
   if (pathname === '/workspace') return 'Home · Tokologue'
   if (pathname === '/workspace/shops') return 'Shops · Tokologue'

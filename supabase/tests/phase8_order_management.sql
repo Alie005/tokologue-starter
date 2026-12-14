@@ -30,9 +30,11 @@ language plpgsql
 as $$
 begin
   set local role anon;
-  return query select * from public.create_order(
+  return query
+  select co.order_id, co.order_reference, co.total_minor, co.status
+  from public.create_order(
     p_key, p_slug, p_name, p_phone, p_method, p_details, p_items, p_ack
-  );
+  ) as co;
   reset role;
 end;
 $$;
@@ -620,12 +622,13 @@ begin
   exception when others then
     if sqlerrm not like 'This order can no longer be cancelled%' then raise; end if;
   end;
-  begin
-    perform public.cancel_order(v_insufficient_order, 'Nope');
-    raise exception 'Expected pending-cancel guard';
-  exception when others then
-    if sqlerrm not like 'A pending order should be rejected rather than cancelled%' then raise; end if;
-  end;
+  -- Phase 8/9 corrections (Workstream D): a pending order may now be
+  -- cancelled directly on behalf of the customer. No stock was deducted
+  -- for the insufficient-stock order, so nothing is restored by this.
+  select status into v_status from public.cancel_order(v_insufficient_order, 'Customer asked to cancel');
+  if v_status <> 'cancelled' then
+    raise exception 'Expected pending order to cancel directly, got %', v_status;
+  end if;
   reset role;
   perform set_config('request.jwt.claims', '', true);
   perform set_config('request.jwt.claim.sub', '', true);
@@ -717,7 +720,9 @@ begin
   reset role;
 
   select status into v_status from public.orders where id = v_insufficient_order;
-  if v_status <> 'pending' then raise exception 'Unauthorized attempts must not change the order, got %', v_status; end if;
+  -- 'cancelled' by the owning seller in section 12 (Workstream D); none of
+  -- the unauthorized attempts above may have changed it further.
+  if v_status <> 'cancelled' then raise exception 'Unauthorized attempts must not change the order, got %', v_status; end if;
 
   -- =========================================================================
   -- 14. History is append-only; snapshots survive catalogue edits

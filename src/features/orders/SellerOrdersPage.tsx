@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Search, Store, Truck } from 'lucide-react'
 import { ErrorState } from '../../components/feedback/ErrorState'
@@ -13,7 +13,13 @@ import {
   type FulfillmentMethod,
   type OrderStatus,
 } from './sellerOrders'
-import { useSellerOrderCounts, useSellerOrders } from './useSellerOrders'
+import {
+  useSellerManageableShops,
+  useSellerOrderCounts,
+  useSellerOrderCountsAll,
+  useSellerOrders,
+  useSellerOrdersAll,
+} from './useSellerOrders'
 
 const PAGE_SIZE = 20
 
@@ -28,9 +34,19 @@ function parseFulfillment(value: string | null): FulfillmentMethod | null {
 }
 
 export function SellerOrdersPage() {
-  const { shopId = '' } = useParams()
+  const { shopId: routeShopId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
+
+  // Seller-wide route (/workspace/orders) has no shop in the path; the
+  // optional ?shop= filter (or legacy ?shopId=) narrows it to one shop.
+  const isSellerWide = routeShopId === ''
+  const shopParam = searchParams.get('shop') ?? searchParams.get('shopId')
+  const selectedShopId: string | null = isSellerWide
+    ? shopParam !== null && shopParam !== 'all' && shopParam !== ''
+      ? shopParam
+      : null
+    : routeShopId
 
   const status = parseStatus(searchParams.get('status'))
   const fulfillment = parseFulfillment(searchParams.get('fulfillment'))
@@ -62,29 +78,39 @@ export function SellerOrdersPage() {
     setSearchParams(next, { replace: true })
   }
 
-  const filters = useMemo(
-    () => ({
-      shopId,
-      status,
-      fulfillmentMethod: fulfillment,
-      search: query,
-      submittedFrom: fromDate ? new Date(`${fromDate}T00:00:00`).toISOString() : null,
-      submittedTo: toDate ? new Date(`${toDate}T23:59:59.999`).toISOString() : null,
-      limit: PAGE_SIZE,
-      offset: page * PAGE_SIZE,
-    }),
-    [shopId, status, fulfillment, query, fromDate, toDate, page],
-  )
+  const sharedFilters = {
+    status,
+    fulfillmentMethod: fulfillment,
+    search: query,
+    submittedFrom: fromDate ? new Date(`${fromDate}T00:00:00`).toISOString() : null,
+    submittedTo: toDate ? new Date(`${toDate}T23:59:59.999`).toISOString() : null,
+    limit: PAGE_SIZE,
+    offset: page * PAGE_SIZE,
+  }
 
-  const ordersQuery = useSellerOrders(filters)
-  const countsQuery = useSellerOrderCounts(shopId)
+  const shopOrdersQuery = useSellerOrders({ shopId: routeShopId, ...sharedFilters })
+  const allOrdersQuery = useSellerOrdersAll({
+    shopId: selectedShopId,
+    ...sharedFilters,
+    enabled: isSellerWide,
+  })
+  const shopCountsQuery = useSellerOrderCounts(routeShopId)
+  const allCountsQuery = useSellerOrderCountsAll(selectedShopId, isSellerWide)
+  const ordersQuery = isSellerWide ? allOrdersQuery : shopOrdersQuery
+  const countsQuery = isSellerWide ? allCountsQuery : shopCountsQuery
   const counts = countsQuery.data ?? {}
   const pendingCount = counts.pending ?? 0
 
   const items = ordersQuery.data?.items ?? []
   const totalCount = ordersQuery.data?.totalCount ?? 0
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
-  const hasFilters = status !== null || fulfillment !== null || query !== '' || fromDate !== '' || toDate !== ''
+  const hasFilters =
+    status !== null ||
+    fulfillment !== null ||
+    query !== '' ||
+    fromDate !== '' ||
+    toDate !== '' ||
+    (isSellerWide && selectedShopId !== null)
   const totalOrdersKnown = Object.values(counts).reduce<number>((sum, value) => sum + (value ?? 0), 0)
 
   const returnTo = `${location.pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ''}`
@@ -95,7 +121,9 @@ export function SellerOrdersPage() {
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Orders</h2>
           <p className="mt-1 text-sm text-muted">
-            New customer orders for this shop, newest first.
+            {isSellerWide && selectedShopId === null
+              ? 'New customer orders from all your shops, newest first.'
+              : 'New customer orders for this shop, newest first.'}
           </p>
         </div>
         {pendingCount > 0 ? (
@@ -117,7 +145,7 @@ export function SellerOrdersPage() {
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search order reference, customer name, or WhatsApp number"
+            placeholder="Search order reference, customer name, WhatsApp number, or product"
             aria-label="Search orders"
             className="min-h-11 w-full rounded-xl border border-line bg-white py-2 pl-10 pr-3 text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-brand"
           />
@@ -158,7 +186,13 @@ export function SellerOrdersPage() {
           })}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className={`grid gap-3 ${isSellerWide ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+          {isSellerWide ? (
+            <SellerWideShopFilter
+              value={selectedShopId ?? 'all'}
+              onChange={(value) => updateParams({ shop: value === 'all' ? null : value, shopId: null, page: null })}
+            />
+          ) : null}
           <label className="block text-sm font-medium">
             Fulfilment
             <select
@@ -217,7 +251,9 @@ export function SellerOrdersPage() {
             <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
               {hasFilters
                 ? 'Try a different status, date range, or search term.'
-                : 'When a customer places an order in this shop, it will appear here for you to accept or reject.'}
+                : isSellerWide
+                  ? 'When a customer places an order in any of your shops, it will appear here for you to accept or reject.'
+                  : 'When a customer places an order in this shop, it will appear here for you to accept or reject.'}
             </p>
             {hasFilters ? (
               <button
@@ -243,7 +279,7 @@ export function SellerOrdersPage() {
               {items.map((order) => (
                 <li key={order.orderId}>
                   <Link
-                    to={`/workspace/shops/${shopId}/orders/${order.orderId}`}
+                    to={`/workspace/shops/${order.shopId}/orders/${order.orderId}`}
                     state={{ ordersReturnTo: returnTo }}
                     className="block rounded-2xl border border-line bg-white p-4 transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:p-5"
                   >
@@ -254,6 +290,8 @@ export function SellerOrdersPage() {
                     <p className="mt-1.5 text-sm text-muted">
                       {order.customerName} · {order.itemCount} {order.itemCount === 1 ? 'item' : 'items'}
                     </p>
+                    {isSellerWide ? <p className="mt-0.5 text-sm text-muted">{order.shopName}</p> : null}
+                    <p className="mt-0.5 text-sm text-muted">WhatsApp {order.customerWhatsapp}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                       <span className="font-semibold">{formatKes(order.totalMinor)}</span>
                       <span className="inline-flex items-center gap-1.5 text-muted">
@@ -283,5 +321,33 @@ export function SellerOrdersPage() {
         )}
       </div>
     </div>
+  )
+}
+
+function SellerWideShopFilter({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const shopsQuery = useSellerManageableShops()
+  return (
+    <label className="block text-sm font-medium">
+      Shop
+      <select
+        aria-label="Filter by shop"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <option value="all">All shops</option>
+        {(shopsQuery.data ?? []).map((shop) => (
+          <option key={shop.id} value={shop.id}>
+            {shop.name}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }

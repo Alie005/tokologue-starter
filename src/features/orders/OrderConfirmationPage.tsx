@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { CheckCircle2, MessageCircle } from 'lucide-react'
+import { CheckCircle2, Copy, Link2, MessageCircle } from 'lucide-react'
 import { formatKes } from '../products/money'
 import { publicShopPath } from '../shops/publicShopUrl'
+import { buildTrackingUrl } from '../tracking/tracking'
 import type { OrderConfirmation } from './types'
 
 function isConfirmation(value: unknown): value is OrderConfirmation {
@@ -10,13 +12,63 @@ function isConfirmation(value: unknown): value is OrderConfirmation {
   return typeof v.orderReference === 'string' && typeof v.shopSlug === 'string' && Array.isArray(v.items)
 }
 
+function sessionTrackingToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem('tokologue:last-tracking')
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { token?: unknown }
+    return typeof parsed.token === 'string' && parsed.token !== '' ? parsed.token : null
+  } catch {
+    return null
+  }
+}
+
 export function OrderConfirmationPage() {
   const location = useLocation()
+  const [copied, setCopied] = useState(false)
   const state = (location.state as { confirmation?: unknown } | null)?.confirmation
   const confirmation = isConfirmation(state) ? state : null
+  const trackingToken =
+    confirmation?.trackingToken && confirmation.trackingToken !== ''
+      ? confirmation.trackingToken
+      : sessionTrackingToken()
+  const trackingUrl = trackingToken ? buildTrackingUrl(trackingToken) : null
 
-  if (!confirmation) {
-    return <Navigate to="/discover?tab=products" replace />
+  if (!confirmation && !trackingUrl) {
+    return <Navigate to="/discover" replace />
+  }
+
+  if (!confirmation && trackingUrl) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <section className="rounded-2xl border border-line bg-white p-6 shadow-soft md:p-8">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Your order tracking link</h1>
+          <p className="mt-2 text-sm text-muted">
+            Use this private link to follow your most recent order. Keep it safe — anyone with the
+            link can see this order&apos;s status.
+          </p>
+          <p className="mt-4 break-all rounded-xl bg-canvas px-4 py-3 text-sm">{trackingUrl}</p>
+          <Link
+            to={`/track/${encodeURIComponent(trackingToken ?? '')}`}
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+          >
+            Track my order
+          </Link>
+        </section>
+      </div>
+    )
+  }
+
+  if (!confirmation) return null
+
+  async function copyTrackingUrl() {
+    if (!trackingUrl) return
+    try {
+      await navigator.clipboard.writeText(trackingUrl)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
   }
 
   return (
@@ -90,6 +142,36 @@ export function OrderConfirmationPage() {
           </div>
         </dl>
 
+        {trackingUrl ? (
+          <div className="mt-6 rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 text-sm text-ink">
+            <p className="flex items-center gap-2 font-medium">
+              <Link2 size={16} className="shrink-0" aria-hidden="true" />
+              Track your order
+            </p>
+            <p className="mt-1 leading-6 text-muted">
+              Save this private link to follow your order status without an account. Anyone with
+              the link can see this order, so keep it to yourself.
+            </p>
+            <p className="mt-2 break-all rounded-lg bg-white px-3 py-2 text-xs">{trackingUrl}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                to={`/track/${encodeURIComponent(trackingToken ?? '')}`}
+                className="inline-flex min-h-11 items-center rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark"
+              >
+                Open tracking page
+              </Link>
+              <button
+                type="button"
+                onClick={() => void copyTrackingUrl()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas"
+              >
+                <Copy size={16} aria-hidden="true" />
+                {copied ? 'Link copied' : 'Copy link'}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-medium">What happens next</p>
           <p className="mt-1 leading-6">
@@ -101,7 +183,7 @@ export function OrderConfirmationPage() {
           <Link to={publicShopPath(confirmation.shopSlug)} className="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
             Back to shop
           </Link>
-          <Link to="/discover?tab=products" className="inline-flex min-h-11 items-center rounded-xl border border-line px-5 py-2.5 text-sm font-semibold text-ink hover:bg-canvas">
+          <Link to="/discover" className="inline-flex min-h-11 items-center rounded-xl border border-line px-5 py-2.5 text-sm font-semibold text-ink hover:bg-canvas">
             Continue browsing
           </Link>
         </div>

@@ -107,7 +107,7 @@ staging verification.
 **Exit criteria:** guest can submit a valid order and receive an in-session confirmation with the order reference. No inventory is reserved or deducted at submission.
 
 ## Phase 8 — Order management — IMPLEMENTED (staging)
-- Seller order list and filters (shop-scoped via `/workspace/shops/:shopId/orders`; `/workspace/orders` redirects with optional `?shopId=`; status/fulfilment/search/date/page state in URL).
+- Seller order list and filters (shop-scoped via `/workspace/shops/:shopId/orders`; `/workspace/orders` is the seller-wide view since the Phase 8/9 corrections, optional `?shop=` filter; status/fulfilment/search/date/page state in URL).
 - Pending order review and detail with immutable item snapshots, customer/WhatsApp card (seller-initiated click-to-chat only), totals, and status history timeline.
 - Accept/reject workflow; rejection requires a reason, acceptance is all-or-nothing.
 - Atomic stock deduction on acceptance through Phase 5 inventory events (variant inventory if present, else product-level fallback; untracked items never block). Whole acceptance rolls back on any tracked shortage.
@@ -118,13 +118,23 @@ staging verification.
 
 **Exit criteria:** seller can manage an order end-to-end without inventory inconsistencies. Verified on staging: transactional suite, genuine parallel-session concurrency suite (exactly-one accept and exactly-one cancellation restore), Phase 3–7 regressions, and full frontend check. Customer receipt confirmation/issue reporting remains Phase 9.
 
-## Phase 9 — Guest tracking
-- Secure tracking endpoint/page.
-- Safe order summary and status history.
-- Token revocation/reissue.
-- Customer receipt confirmation and issue reporting.
+## Phase 9 — Guest tracking — IMPLEMENTED (staging)
+- Secure tracking endpoint/page (`/track/:token`, `get_tracking_order` RPC): the token (SHA-256 hashed at rest, 64 hex chars from two CSPRNG UUIDs ≈244 bits) is the only credential; invalid/revoked/guessed tokens return the same empty result and are rate-counted per hash.
+- Safe order summary and status history from immutable snapshots (no internal ids, no WhatsApp number, no token hashes); works after catalogue edits.
+- Token lifecycle: created transactionally with the order (`create_order` returns `tracking_token` once; replays return null), seller generate/reissue/revoke from the order page, at most one active token per order (partial unique index + order-row lock), reissue is fail-safe (rollback keeps the previous link).
+- Customer receipt confirmation (ready/out-for-delivery → completed, idempotent), customer cancellation requests through the unchanged Phase 8 seller-approval workflow, and customer issue reports (`order_issue_reports`, categories, idempotent submission keys, 5/hour cap; seller-visible with reviewed/resolved handling).
 
-**Exit criteria:** customer can track only the order associated with their private token.
+**Exit criteria:** customer can track only the order associated with their private token. Verified on staging: transactional security suite, genuine parallel-session reissue/issue concurrency harness, Phase 3–8 regressions (incl. Phase 8 concurrency rerun), full frontend check, and preview smoke. No token expiry is implemented (no requirement establishes one); API `Cache-Control` headers are host-level configuration and are not claimed.
+
+## Phase 8/9 corrections — IMPLEMENTED (staging, migration 202612140003)
+- **A. Seller-wide Orders:** `/workspace/orders` is now a real seller-account-wide list (`list_seller_orders_all`/`get_seller_order_counts_all`, membership-resolved server-side, optional `?shop=` filter, forged shop ids denied `42501`), replacing the redirect to the current shop. Cards show shop name + customer WhatsApp; filters/pagination state persists in the URL. Shop-scoped list unchanged as in-shop shortcut; SellerLayout badge counts pending across all managed shops.
+- **B. WhatsApp search:** list search normalizes the query via `normalize_whatsapp_number` (exact match on the stored number for `07...`/`01...`/`+254...`/`254...` forms) with digits-substring fallback for partials; product snapshot titles are also searchable. Numbers remain seller-only (never on public/tracking surfaces).
+- **C. Acceptance consistency:** controlled SQL evidence proves failed acceptance is atomic (order stays `pending`, zero deduction, no accepted history; replenish-then-retry succeeds exactly once; re-acceptance refused). Classification: not a DB transaction defect; no DB change made for C (see Blueprint).
+- **D. Cancel on behalf of customer:** distinct seller action (`Cancel on behalf of customer`, required reason) backed by `cancel_order` extended to `pending`; from `cancellation_requested` it resolves directly to one consistent Cancelled with a single seller history row and exactly-once restoration. Tracking-link request → approve/reject flow unchanged.
+- **E. Security audit:** suite asserts anon/authenticated direct-access denial on order tables (`order_issue_reports` SELECT is RLS-scoped by `is_shop_member`, behaviorally verified cross-seller), order reference is not a credential, no raw token/hash/WhatsApp in public or seller payloads, cross-seller/issue-report isolation, and all Phase 8/9 + corrections RPCs are `SECURITY DEFINER` with pinned `search_path` and least-privilege grants (internal helpers revoked). All areas PASS on staging.
+- **F. Shop-first discovery:** global product feed/tab removed from the frontend (`DiscoverPage` lists shops only; nav/cart/confirmation links repointed; legacy `?tab=products` lands on shop browsing). Direct product/shop URLs, in-shop browsing, checkout and tracking unchanged.
+
+**Verification (staging):** `phase89_corrections.sql` passes; Phase 8 suite updated for the intentional pending-cancel contract and passes (`PHASE8_OK`); Phase 9 suite passes; Phase 8 + 9 genuine-concurrency scripts pass; Phase 3–7 regressions pass; `npm run check` passes (46 files / 294 tests, lint 0 errors, build OK); preview smoke returns 200 for `/`, `/discover`, `/workspace/orders`, shop orders, confirmation and tracking routes. Manual browser verification at mobile widths remains outstanding (not claimed). Phase 10 not started, per owner instruction to stop for review.
 
 ## Phase 10 — Subscriptions and business records
 - Trial lifecycle.

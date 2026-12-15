@@ -149,7 +149,7 @@ export function PublicShopPage() {
         <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
           {isTemporarilyClosed
             ? 'This shop is temporarily closed and is not accepting orders right now. You can still browse its products.'
-            : "This shop's selling plan has expired, so it is not accepting orders right now. You can still browse its products."}
+            : 'This shop is temporarily unavailable and cannot accept orders.'}
         </p>
       ) : null}
 

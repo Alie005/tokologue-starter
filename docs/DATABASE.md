@@ -59,7 +59,7 @@ seller_account_users ─┘
 - **shops** — independently managed entities belonging to one seller account.
   `slug` is a stable, unique public URL segment; `status` is one of `draft`,
   `published`, `unlisted`, `temporarily_closed`, `suspended`, `deleted`
-  (shop lifecycle is separate from subscription state, which is not modelled yet).
+  (shop lifecycle is separate from subscription state, modelled in Phase 10).
 
 ## Ownership and authorization model
 
@@ -159,6 +159,64 @@ is only a UI gate, and the RPCs enforce authorization in the database.
 cross-feature SQL regression and requires all Phase 3 migrations to be applied
 before execution. Source definitions and frontend tests do not establish that
 the new migration has been applied or that SQL behavior has passed in staging.
+
+## Phase 10 subscriptions, billing and business records
+
+Migrations `202612150001`–`202612150009` (staging only; production untouched)
+supersede the shared 30-day trial described above for new accounts:
+`seller_accounts` gains `trial_ends_at` and `trial_shop_id`; the first
+publication sets a 28-day trial covering only that shop. Accounts whose trial
+already started under the Phase 3 rule (`trial_shop_id` null) keep
+grandfathered coverage until `trial_started_at + 30 days`.
+
+New tables (all RLS-enabled, member-scoped, no anon access):
+`subscription_bundles`, `bundle_shops` (unique `shop_id`),
+`shop_subscriptions` (unique `shop_id`; lifecycle
+trial → pending payment → active → 3-day grace → expired),
+`retention_entitlements`, `payment_attempts` (30-minute expiry; unique
+`checkout_request_id` and receipt), `payment_provider_events` (unique
+provider + event id for webhook dedupe), append-only
+`subscription_audit_events` (corrections are new events; moderator-only
+`admin_subscription_correction` requires a reason and records an
+`exceptional_admin_actions` row), `seller_notifications` (partial-unique
+dedupe key), PII-free `monthly_sales_aggregates`, and `snapshot_jobs`
+(unique account/shop/frequency/`period_start`). Sales-export CSV artifacts
+live in the private `sales-exports` storage bucket.
+
+Money is integer minor units (KES 250.00/shop/month = 25000), never
+floating point. Periods are calendar months (`start + interval 'N months'`);
+term discounts are exact (6mo −15%, 12mo −25%, no stacking); mid-period
+upgrades/additions are prorated inside `create_subscription_payment`
+(advisory-locked, idempotent attempt creation); downgrades take effect at
+period end.
+
+Coverage is server-enforced by `public.shop_is_covered(uuid)` /
+`shop_coverage_state(uuid)`: a publication guard trigger blocks publishing an
+uncovered shop (only the database owner role bypasses), and the regenerated
+`create_order` plus public catalogue/discovery RPCs refuse uncovered shops
+with the exact customer message
+`This shop is temporarily unavailable and cannot accept orders.`
+Subscription expiry never deletes shops or orders.
+
+Payments activate only via the service-only `apply_verified_payment`, which
+is idempotent by provider receipt. The M-Pesa callback Edge Function records
+a deduped provider event and then verifies status through the STK Query API
+(callbacks are unsigned) before applying. `pg_cron` jobs
+`tokologue-subscription-lifecycle` (every 15 minutes) and
+`tokologue-records-housekeeping` (daily 00:05) drive lifecycle transitions,
+snapshot-job creation, and purging. Purge (`purge_eligible_records`) only
+deletes operational records after a snapshot artifact is recorded and
+delivered (or ≥2 delivery attempts), and never touches retention-entitled,
+in-flight, billing, or audit records. Record classes: (1)
+operational — purged after snapshot; (2) billing/audit — indefinite;
+(3) monthly aggregates — retained. Standard shops get monthly snapshots;
+extended-retention shops weekly snapshots.
+
+**Verification (staging):** `supabase/tests/phase10_subscriptions.sql`
+passes end-to-end (rollback-only); Phase 1–9 regression suites listed in
+`IMPLEMENTATION_PLAN.md` pass. `phase5_inventory_concurrency.sql` remains
+NOT RUN (needs parallel `psql` sessions). Live Daraja credentials are not
+configured, so live M-Pesa payment is unproven.
 
 ## Deployment status (Phase 1)
 

@@ -29,7 +29,7 @@ export function nextStepFor(input: HomeStepInput): HomeNextStep {
   if (!input.hasPublishedShop) {
     return {
       title: 'Publish your shop',
-      description: 'Publishing makes your shop public so customers can browse your products. Your 30-day free trial starts when your first shop is published.',
+      description: 'Publishing makes your shop public so customers can browse your products. Your 28-day free trial starts when your first shop is published.',
       kind: 'publish-shop',
     }
   }

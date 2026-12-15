@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { TrialSummaryCard } from './TrialSummaryCard'
 
@@ -20,11 +21,15 @@ describe('TrialSummaryCard', () => {
       },
     })
 
-    render(<TrialSummaryCard sellerAccountId="account-1" />)
+    render(
+      <MemoryRouter>
+        <TrialSummaryCard sellerAccountId="account-1" />
+      </MemoryRouter>,
+    )
 
     expect(useSellerTrialStatus).toHaveBeenCalledWith('account-1')
     expect(screen.getByText('Active')).toBeInTheDocument()
-    expect(screen.getByText(/shared 30-day trial for all shops/)).toBeInTheDocument()
+    expect(screen.getByText(/28 days for your first published shop/)).toBeInTheDocument()
     expect(screen.getByText('30 days remaining.')).toBeInTheDocument()
     expect(screen.getByText(/Started:/)).toBeInTheDocument()
     expect(screen.getByText(/Ends:/)).toBeInTheDocument()
@@ -36,7 +41,11 @@ describe('TrialSummaryCard', () => {
       isError: false,
       data: { status: 'not_started', startedAt: null, endsAt: null, daysRemaining: null },
     })
-    const { rerender } = render(<TrialSummaryCard sellerAccountId="account-1" />)
+    const { rerender } = render(
+      <MemoryRouter>
+        <TrialSummaryCard sellerAccountId="account-1" />
+      </MemoryRouter>,
+    )
     expect(screen.getByText('Not started')).toBeInTheDocument()
     expect(screen.getByText(/begins when the first shop on this account is published/)).toBeInTheDocument()
 
@@ -50,7 +59,11 @@ describe('TrialSummaryCard', () => {
         daysRemaining: 0,
       },
     })
-    rerender(<TrialSummaryCard sellerAccountId="account-1" />)
+    rerender(
+      <MemoryRouter>
+        <TrialSummaryCard sellerAccountId="account-1" />
+      </MemoryRouter>,
+    )
     expect(screen.getByText('Expired')).toBeInTheDocument()
     expect(screen.getByText(/shop lifecycle settings remain unchanged/)).toBeInTheDocument()
   })

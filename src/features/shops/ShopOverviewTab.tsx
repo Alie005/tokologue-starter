@@ -116,7 +116,7 @@ export function ShopOverviewTab() {
         <section className="rounded-2xl border border-brand/25 bg-brand-soft p-5 md:p-6" aria-labelledby="shop-overview-next-heading">
           <h2 id="shop-overview-next-heading" className="font-semibold text-brand-dark">Next step: publish your shop</h2>
           <p className="mt-1 text-sm leading-6 text-brand-dark/80">
-            Publishing makes this shop public. Head to the Visibility tab when you are ready — your 30-day free trial starts when your first shop is published.
+            Publishing makes this shop public. Head to the Visibility tab when you are ready — your 28-day free trial starts when your first shop is published.
           </p>
           <Link
             to={`/workspace/shops/${shop.id}/visibility`}

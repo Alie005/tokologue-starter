@@ -44,6 +44,8 @@ const ModerationPage = lazy(() => import('./features/shops/ModerationPage').then
 const SellerOrdersPage = lazy(() => import('./features/orders/SellerOrdersPage').then((m) => ({ default: m.SellerOrdersPage })))
 const SellerOrderDetailPage = lazy(() => import('./features/orders/SellerOrderDetailPage').then((m) => ({ default: m.SellerOrderDetailPage })))
 const TrackingPage = lazy(() => import('./features/tracking/TrackingPage').then((m) => ({ default: m.TrackingPage })))
+const BillingPage = lazy(() => import('./features/subscriptions/BillingPage').then((m) => ({ default: m.BillingPage })))
+const SalesPage = lazy(() => import('./features/subscriptions/SalesPage').then((m) => ({ default: m.SalesPage })))
 
 export default function App() {
   const { status } = useAuth()
@@ -107,6 +109,8 @@ export default function App() {
             <Route path="/workspace/products/:productId" element={<LegacyProductRedirect />} />
             <Route path="/workspace/orders" element={<SellerOrdersPage />} />
             <Route path="/workspace/account" element={<AccountPage />} />
+            <Route path="/workspace/billing" element={<BillingPage />} />
+            <Route path="/workspace/sales" element={<SalesPage />} />
             <Route path="/workspace/moderation" element={<ModerationPage />} />
           </Route>
         </Route>

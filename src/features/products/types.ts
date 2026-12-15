@@ -81,7 +81,6 @@ export interface ProductVariantRecord {
 
 export interface PublicProduct {
   id: string
-  shopId: string
   shopSlug: string
   title: string
   description: string | null

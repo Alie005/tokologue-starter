@@ -376,8 +376,10 @@ export function TrackingPage() {
               Send report to seller
             </Button>
             <p className="text-xs leading-5 text-muted">
-              The seller will see this report on your order. Sending a report does not change your
-              order status.
+              You can report a problem at any stage of your order. Sending a report does not
+              confirm receipt and does not change your order status — the seller will see it on
+              your order and can respond here. Use “Confirm receipt” only once your items have
+              actually arrived and been handed to you.
             </p>
           </form>
 

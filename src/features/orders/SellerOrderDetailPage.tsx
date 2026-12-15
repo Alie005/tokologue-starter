@@ -83,6 +83,7 @@ export function SellerOrderDetailPage() {
   const [trackingError, setTrackingError] = useState<string | null>(null)
   const [issuedLink, setIssuedLink] = useState<string | null>(null)
   const [linkCopied, setLinkCopied] = useState(false)
+  const [reportNotes, setReportNotes] = useState<Record<string, string>>({})
 
   const isPending =
     acceptMutation.isPending ||
@@ -387,9 +388,14 @@ export function SellerOrderDetailPage() {
             </ol>
           </section>
 
-          {order.issueReports.length > 0 ? (
-            <section aria-label="Customer issue reports" className="rounded-2xl border border-line bg-white p-5">
-              <h2 className="text-base font-semibold">Customer issue reports</h2>
+          <section aria-label="Customer issue reports" className="rounded-2xl border border-line bg-white p-5">
+            <h2 className="text-base font-semibold">Customer issue reports</h2>
+            {order.issueReports.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">
+                No issue reports yet. Reports submitted by the customer from their tracking link
+                will appear here.
+              </p>
+            ) : (
               <ul className="mt-3 space-y-4">
                 {order.issueReports.map((report) => (
                   <li key={report.id} className="rounded-xl bg-canvas px-4 py-3">
@@ -401,44 +407,70 @@ export function SellerOrderDetailPage() {
                     </p>
                     <p className="mt-1 text-sm text-muted">{report.description}</p>
                     {report.resolutionNote ? (
-                      <p className="mt-1 text-sm italic text-muted">“{report.resolutionNote}”</p>
+                      <p className="mt-1 text-sm italic text-muted">Seller note: “{report.resolutionNote}”</p>
                     ) : null}
                     {report.status !== 'resolved' ? (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <Button
-                          variant="secondary"
-                          disabled={setIssueStatusMutation.isPending}
-                          onClick={() =>
-                            setIssueStatusMutation.mutate(
-                              { reportId: report.id, status: 'reviewed', resolutionNote: null, orderId: order.orderId },
-                              { onError: () => toast.error('Could not update this report.') },
-                            )
-                          }
-                        >
-                          Mark reviewed
-                        </Button>
-                        <Button
-                          disabled={setIssueStatusMutation.isPending}
-                          onClick={() =>
-                            setIssueStatusMutation.mutate(
-                              { reportId: report.id, status: 'resolved', resolutionNote: null, orderId: order.orderId },
-                              { onError: () => toast.error('Could not update this report.') },
-                            )
-                          }
-                        >
-                          Mark resolved
-                        </Button>
+                      <div className="mt-3">
+                        <label className="block text-sm font-medium">
+                          Seller note (optional, shown to the customer)
+                          <input
+                            aria-label={`Seller note for ${issueCategoryLabel(report.category as IssueCategory)} report`}
+                            type="text"
+                            value={reportNotes[report.id] ?? ''}
+                            onChange={(event) =>
+                              setReportNotes((current) => ({ ...current, [report.id]: event.target.value }))
+                            }
+                            maxLength={500}
+                            placeholder="e.g. We will replace the damaged item today"
+                            className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-brand"
+                          />
+                        </label>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button
+                            variant="secondary"
+                            disabled={setIssueStatusMutation.isPending}
+                            onClick={() =>
+                              setIssueStatusMutation.mutate(
+                                {
+                                  reportId: report.id,
+                                  status: 'reviewed',
+                                  resolutionNote: (reportNotes[report.id] ?? '').trim() || null,
+                                  orderId: order.orderId,
+                                },
+                                { onError: () => toast.error('Could not update this report.') },
+                              )
+                            }
+                          >
+                            Mark reviewed
+                          </Button>
+                          <Button
+                            disabled={setIssueStatusMutation.isPending}
+                            onClick={() =>
+                              setIssueStatusMutation.mutate(
+                                {
+                                  reportId: report.id,
+                                  status: 'resolved',
+                                  resolutionNote: (reportNotes[report.id] ?? '').trim() || null,
+                                  orderId: order.orderId,
+                                },
+                                { onError: () => toast.error('Could not update this report.') },
+                              )
+                            }
+                          >
+                            Mark resolved
+                          </Button>
+                        </div>
                       </div>
                     ) : null}
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-xs leading-5 text-muted">
-                Reports are allegations from the customer, not confirmed findings. They do not
-                change the order status.
-              </p>
-            </section>
-          ) : null}
+            )}
+            <p className="mt-3 text-xs leading-5 text-muted">
+              Reports are allegations from the customer, not confirmed findings. They do not
+              change the order status.
+            </p>
+          </section>
         </div>
 
         <div className="space-y-5">

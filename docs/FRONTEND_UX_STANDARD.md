@@ -54,12 +54,12 @@ Quoted or summarised from the PRD. Everything in this document serves these fact
 - **Guest checkout:** name and WhatsApp number (no OTP/SMS verification) before submission; **one order = one shop**; fulfilment is delivery or collection as configured by the shop; submission creates a **Pending** order (not an accepted one).
 - **Guest confirmation is in-session (Phase 7) plus a private tracking link (Phase 9):** order reference and the raw tracking token are returned once from submission and shown on the confirmation page (also kept for the tab session so a refresh still finds the link). There is no anonymous order-reference lookup. **Private tracking link** per order: customers check status by visiting it; sellers generate/reissue/revoke it from the order page and share it manually. **No automated email/SMS/WhatsApp notifications** in the initial release; the seller sees **dashboard order indicators** instead.
 - **Shop states:** Draft, Published, Unlisted, Temporarily closed, Suspended, Deleted. Unlisted shops work by direct link but are not in discovery. Temporarily closed shops stay visible but cannot take new orders. Shop name can change; the public URL stays stable.
-- **One 30-day trial** starts when the seller explicitly publishes their first shop; it is shared by all shops of the seller account.
+- **One 28-day trial** starts when the seller explicitly publishes their first shop; it covers only that first shop (Phase 10). Accounts already on the earlier shared 30-day trial keep grandfathered coverage until its original end. Other shops require a paid plan (Billing).
 - **Inventory** is tracked or untracked per product. Zero-stock products may stay visible with ordering disabled.
 - **Complaints are allegations, not findings.** Never show raw complaint counts as proof of misconduct.
 - **Currency is KES**, money is never floating point.
 
-**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–8 are built (database/auth/shops/catalogue/inventory/discovery/checkout/order management). Phase 9 guest tracking is built on staging (public `/track/:token` page, receipt confirmation, customer cancellation requests, issue reports, seller link management). Phases 10–12 (subscriptions, trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
+**Where the build is now** (IMPLEMENTATION_PLAN): Phases 1–10 are built (database/auth/shops/catalogue/inventory/discovery/checkout/order management/guest tracking/subscriptions+billing+sales records). Phases 11–12 (trust/admin, production readiness) are **not built**. Every scenario in section 8 is tagged **[BUILT]** or **[PHASE n]**. **Do not build a [PHASE n] screen before that phase is started.**
 
 ---
 
@@ -469,7 +469,7 @@ const FADE_MS = 200, MAX_VISIBLE = 3
 
 | Event | Feedback |
 |---|---|
-| Saved / published / copied / status changed | **Success toast** ("Shop published. Your 30-day trial has started." only when the trial actually started) |
+| Saved / published / copied / status changed | **Success toast** ("Shop published. Your 28-day free trial has started." only when the trial actually started) |
 | Action failed (network, server) | **Error toast** + Retry; keep the user where they are |
 | Field validation | **Inline** under the field; focus first invalid field |
 | Whole-page problem (cannot load) | **ErrorState** with Retry in place of content |
@@ -526,7 +526,7 @@ Tags: **[BUILT]** exists now (restructure for UX only). **[PHASE n]** not yet bu
 | Find a shop by its link [BUILT] | Secondary action on the Shops page, **not** on Home | Keep `ShopLookupForm`, relocate under "Find a shop by link" (overflow menu or small section). Label says "link", not "slug" |
 | Shop Overview | Status, shop link with **Copy** and **Share**, product count, next step | Share uses `navigator.share` when available, else Copy (existing logic). Draft shows "Not public yet" |
 | Edit name, description, social links [BUILT] | "Details" tab; sticky Save on phones | Reuse `ShopEditForm`; show hint "Changing the name does not change your shop link" (PRD) |
-| Publish a draft [BUILT] | One prominent **Publish shop** button while Draft | `ConfirmDialog`: "Publishing makes this shop public." First-ever publish adds: "Your 30-day free trial starts now." (PRD). Success toast. Button locked while pending |
+| Publish a draft [BUILT] | One prominent **Publish shop** button while Draft | `ConfirmDialog`: "Publishing makes this shop public." First-ever publish adds: "Your 28-day free trial starts now — it covers this shop." (Phase 10 replaces the earlier 30-day shared trial.) Success toast. Button locked while pending. Publishing a shop with no trial/paid coverage is blocked server-side; the error directs the seller to Billing |
 | Unlist / Temporarily close / Reopen / Return to draft [BUILT] | One **Visibility** control on the Visibility tab with a plain-language line per state | Radio-style list of the allowed transitions from `lifecycleActions`; each shows what customers will see (Unlisted: "Not in search, link still works"; Closed: "Customers can browse but cannot place orders"). Confirm in `ConfirmDialog` |
 | Delete a shop [BUILT] | Bottom **Danger zone** only | `ConfirmDialog` with the shop name; text based on current behaviour (disappears from lists and public lookup; record retained). No deletion from the main action row |
 | Shop is Suspended (moderation) [BUILT] | Banner "This shop was suspended by Tokologue moderation", lifecycle actions hidden | Read-only banner; appeal flow is [PHASE 11]. Do not show Publish/Unlist |
@@ -642,9 +642,9 @@ Tags: **[BUILT]** exists now (restructure for UX only). **[PHASE n]** not yet bu
 | Reject | Dialog with **required reason** in the note field (Phase 8 implementation; server also requires it) |
 | Progress | One next-step button at a time (Start processing → Ready for collection / Out for delivery → Mark completed) |
 | Cancellation requested by customer | Customer can now self-request via the tracking link (Phase 9) or the seller records it after contact; banner on the order with Approve / Reject request; **acceptance is blocked server-side** until resolved |
-| Seller cancels | **Cancel on behalf of customer** (Phase 8/9 corrections): distinct danger action with confirmation dialog and **required reason (≤500 chars)**; available from pending, accepted, processing, ready/out, and cancellation-requested (resolves the request directly to Cancelled); restores previously deducted stock exactly once, writes one seller-actor history row; no new status. The customer tracking-link request flow (approve/reject) remains unchanged and distinct |
+| Seller cancels | **Cancel on behalf of customer** (Phase 8/9 corrections): distinct danger action with confirmation dialog and **required reason (≤500 chars)**; available from pending, accepted, processing, and ready/out states; restores previously deducted stock exactly once, writes one seller-actor history row; no new status. While a customer cancellation request is pending, only **Approve cancellation request** (single direct resolution) and **Reject cancellation request** (returns to pre-request status, no restoration) are shown — no duplicate direct-cancel. Recording a request is **Record customer cancellation request** (pauses only, does not cancel) |
 | Tracking link | **Phase 9 card on the order page:** shows active/inactive state (created/revoked times, links issued), Generate / Reissue / Revoke behind confirmation dialogs; a newly issued link is shown once in the card with a Copy button (raw token lives only in that local state — never in query cache or list/detail data). Reissue immediately invalidates the previous link. The seller shares it manually (e.g. WhatsApp); nothing is auto-sent |
-| Issue reports | Customer reports from the tracking page appear on the order page with Mark reviewed / Mark resolved actions; copy states reports are allegations |
+| Issue reports | The **Customer issue reports** section is always rendered on the order page (empty state included): category, description, date/time, and status per report, with Mark reviewed / Mark resolved actions and an optional seller note (≤500 chars) that the customer sees on their tracking page. Copy states reports are allegations |
 | Delivery fee | As §8.9: never presented as free (see Order page row) |
 
 ### 8.12 Complaints and moderation

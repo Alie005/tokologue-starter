@@ -1,0 +1,16 @@
+project_id = "tokologue-staging"
+
+[functions.mpesa-stk-push]
+verify_jwt = true
+
+[functions.mpesa-callback]
+verify_jwt = false
+
+[functions.mpesa-reconcile]
+verify_jwt = false
+
+[functions.subscription-lifecycle]
+verify_jwt = false
+
+[functions.sales-snapshots]
+verify_jwt = false

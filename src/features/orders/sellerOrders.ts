@@ -143,13 +143,13 @@ export function actionsForOrder(
 ): SellerOrderAction[] {
   const cancellationRequest: SellerOrderAction = {
     id: 'request_cancellation',
-    label: 'Record cancellation request',
+    label: 'Record customer cancellation request',
     variant: 'secondary',
     requiresReason: false,
-    confirmTitle: 'Record a cancellation request?',
+    confirmTitle: 'Record a customer cancellation request?',
     confirmDescription:
-      'Record that the customer asked to cancel (for example by WhatsApp). The order cannot be accepted or progressed until you approve or reject this request.',
-    successMessage: 'Cancellation request recorded.',
+      'Record that the customer asked to cancel (for example by WhatsApp). This does not cancel the order yet: it pauses the order until you approve or reject the request.',
+    successMessage: 'Customer cancellation request recorded.',
   }
   const cancel: SellerOrderAction = {
     id: 'cancel',
@@ -246,12 +246,12 @@ export function actionsForOrder(
       return [
         {
           id: 'approve_cancellation',
-          label: 'Approve cancellation',
+          label: 'Approve cancellation request',
           variant: 'primary',
           requiresReason: false,
-          confirmTitle: 'Approve this cancellation?',
+          confirmTitle: 'Approve this cancellation request?',
           confirmDescription:
-            'The order will be cancelled and any stock deducted at acceptance will be restored immediately.',
+            'This resolves the customer\u2019s request by cancelling the order. Any stock deducted at acceptance will be restored immediately.',
           successMessage: 'Cancellation approved and deducted stock restored.',
         },
         {
@@ -260,10 +260,10 @@ export function actionsForOrder(
           variant: 'secondary',
           requiresReason: false,
           confirmTitle: 'Reject this cancellation request?',
-          confirmDescription: 'The order returns to its previous status and fulfilment can continue.',
+          confirmDescription:
+            'The order returns to its status from before the request and fulfilment can continue. No stock is restored.',
           successMessage: 'Cancellation request rejected. The order continues.',
         },
-        cancel,
       ]
     default:
       return []

@@ -52,7 +52,6 @@ interface RawCatalogueProduct extends RawProduct {
 
 interface RawPublicProduct {
   product_id: string
-  shop_id: string
   shop_slug: string
   title: string
   description: string | null
@@ -141,6 +140,7 @@ function mapProduct(raw: RawProduct): ProductRecord {
 function mapCatalogueProduct(raw: RawCatalogueProduct): CatalogueProduct {
   return {
     ...mapProduct(raw),
+    shopId: raw.shop_id ?? '',
     id: raw.product_id,
     platformCategoryName: raw.platform_category_name,
     shopCategoryName: raw.shop_category_name,
@@ -777,7 +777,6 @@ export function usePublicProduct(slug: string, productId: string) {
       if (!row) return null
       return {
         id: row.product_id,
-        shopId: row.shop_id,
         shopSlug: row.shop_slug,
         title: row.title,
         description: row.description,

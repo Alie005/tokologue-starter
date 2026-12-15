@@ -1,0 +1,379 @@
+-- Phase 10 fix: nullif() is a SQL keyword construct and cannot be called
+-- as pg_catalog.nullif(...). Recreate create_subscription_payment with the
+-- unqualified call (body carried forward from 202612150005).
+
+create or replace function public.create_subscription_payment(
+  p_kind text,
+  p_shop_ids uuid[],
+  p_billing_period_months integer,
+  p_phone_number text,
+  p_bundle_id uuid default null,
+  p_bundle_capacity integer default null
+)
+returns table (
+  attempt_id uuid,
+  amount_minor bigint,
+  currency text,
+  status text,
+  expires_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_account_id uuid;
+  v_count integer;
+  v_phone text;
+  v_amount bigint;
+  v_arrangement text;
+  v_discount integer;
+  v_base bigint;
+  v_starts jsonb := '{}'::jsonb;
+  v_coverage_start timestamptz;
+  v_coverage_end timestamptz;
+  v_intended jsonb;
+  v_attempt_id uuid;
+  v_expires_at timestamptz := pg_catalog.now() + interval '30 minutes';
+  v_shop_id uuid;
+  v_shop_start timestamptz;
+  v_trial_end timestamptz;
+  v_bundle public.subscription_bundles%rowtype;
+  v_sub public.shop_subscriptions%rowtype;
+  v_ent public.retention_entitlements%rowtype;
+  v_anchor timestamptz;
+  v_full_net bigint;
+  v_frac numeric;
+  v_new_capacity integer;
+  v_total_selected integer;
+begin
+  if v_uid is null then
+    raise exception 'Seller account membership is required.'
+      using errcode = '42501';
+  end if;
+
+  if p_kind not in ('purchase', 'renewal', 'upgrade', 'retention_purchase', 'retention_renewal') then
+    raise exception 'Unsupported payment kind.'
+      using errcode = '22023';
+  end if;
+
+  v_discount := public.subscription_discount_percent(p_billing_period_months);
+  if v_discount is null then
+    raise exception 'Billing period must be 1, 6 or 12 months.'
+      using errcode = '22023';
+  end if;
+
+  if p_shop_ids is null or pg_catalog.cardinality(p_shop_ids) = 0 then
+    raise exception 'Select at least one shop.'
+      using errcode = '22023';
+  end if;
+
+  v_count := pg_catalog.cardinality(p_shop_ids);
+  if (select pg_catalog.count(distinct x) from pg_catalog.unnest(p_shop_ids) as x) <> v_count then
+    raise exception 'Duplicate shops are not allowed.'
+      using errcode = '22023';
+  end if;
+
+  if (select pg_catalog.count(*) from public.shops as s where s.id = any (p_shop_ids)) <> v_count then
+    raise exception 'Shop not found.'
+      using errcode = 'P0002';
+  end if;
+
+  if (select pg_catalog.count(distinct s.seller_account_id)
+        from public.shops as s where s.id = any (p_shop_ids)) <> 1 then
+    raise exception 'All shops must belong to the same seller account.'
+      using errcode = '22023';
+  end if;
+
+  select s.seller_account_id into v_account_id
+  from public.shops as s
+  where s.id = p_shop_ids[1];
+
+  if not public.is_seller_account_member(v_account_id, v_uid) then
+    raise exception 'Seller account membership is required.'
+      using errcode = '42501';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(v_account_id::text));
+
+  v_phone := public.normalize_whatsapp_number(p_phone_number);
+  if v_phone is null then
+    raise exception 'Valid M-Pesa phone number is required (for example 0712345678).'
+      using errcode = '22023';
+  end if;
+
+  if p_kind = 'purchase' then
+    if p_bundle_id is not null then
+      raise exception 'bundle_id is only used for renewal or upgrade.'
+        using errcode = '22023';
+    end if;
+
+    if p_bundle_capacity is not null then
+      v_arrangement := 'bundle';
+      if p_bundle_capacity % 5 <> 0 or p_bundle_capacity < 5 or p_bundle_capacity > 500 then
+        raise exception 'Bundle capacity must be a multiple of 5 between 5 and 500.'
+          using errcode = '22023';
+      end if;
+      if v_count <> p_bundle_capacity then
+        raise exception 'A new bundle must select exactly its capacity in shops.'
+          using errcode = '22023';
+      end if;
+    else
+      v_arrangement := 'individual';
+      if v_count <> 1 then
+        raise exception 'An individual plan covers exactly one shop. Use a bundle for multiple shops.'
+          using errcode = '22023';
+      end if;
+    end if;
+
+    for v_shop_id in select pg_catalog.unnest(p_shop_ids) as shop_id loop
+      if exists (
+        select 1 from public.shop_subscriptions as sub
+        where sub.shop_id = v_shop_id
+          and sub.status in ('active', 'grace')
+          and sub.coverage_end > pg_catalog.now()
+      ) then
+        raise exception 'A selected shop already has paid coverage. Use renewal instead.'
+          using errcode = 'P0001';
+      end if;
+
+      v_shop_start := pg_catalog.now();
+      select coalesce(a.trial_ends_at, a.trial_started_at + interval '28 days')
+        into v_trial_end
+      from public.seller_accounts as a
+      where a.id = v_account_id and a.trial_shop_id = v_shop_id;
+      if found and v_trial_end > pg_catalog.now() then
+        -- No double charge: paid coverage for the trial shop starts when
+        -- the trial ends.
+        v_shop_start := v_trial_end;
+      end if;
+
+      v_starts := v_starts || jsonb_build_object(v_shop_id::text, v_shop_start);
+    end loop;
+
+    v_base := 25000::bigint * v_count * p_billing_period_months;
+    v_amount := v_base - (v_base * v_discount) / 100;
+    v_coverage_start := (select pg_catalog.min((value)::timestamptz) from pg_catalog.jsonb_each_text(v_starts) as e(key, value));
+    v_coverage_end := (select pg_catalog.max((value)::timestamptz + p_billing_period_months * interval '1 month') from pg_catalog.jsonb_each_text(v_starts) as e(key, value));
+    v_intended := jsonb_build_object(
+      'shop_starts', v_starts,
+      'capacity', coalesce(p_bundle_capacity, v_count));
+
+  elsif p_kind = 'renewal' then
+    if p_bundle_id is not null then
+      v_arrangement := 'bundle';
+      select b.* into v_bundle
+      from public.subscription_bundles as b
+      where b.id = p_bundle_id
+      for update;
+
+      if not found or v_bundle.seller_account_id <> v_account_id then
+        raise exception 'Bundle not found.'
+          using errcode = 'P0002';
+      end if;
+      if v_bundle.status not in ('active', 'grace') then
+        raise exception 'This bundle has expired. Purchase a new plan instead.'
+          using errcode = 'P0001';
+      end if;
+      if pg_catalog.now() < v_bundle.period_start then
+        raise exception 'This bundle already has coverage scheduled.'
+          using errcode = 'P0001';
+      end if;
+      if v_count <> (select pg_catalog.count(*) from public.bundle_shops as bs where bs.bundle_id = v_bundle.id)
+         or exists (select 1 from pg_catalog.unnest(p_shop_ids) as x(shop_id)
+                    where not exists (select 1 from public.bundle_shops as bs
+                                      where bs.bundle_id = v_bundle.id and bs.shop_id = x.shop_id)) then
+        raise exception 'Renewal must cover exactly the shops currently in the bundle.'
+          using errcode = '22023';
+      end if;
+
+      v_anchor := v_bundle.period_end;
+      -- A scheduled downgrade takes effect for this renewal period.
+      if v_bundle.scheduled_capacity is not null and v_count <= v_bundle.scheduled_capacity then
+        v_intended := jsonb_build_object('new_capacity', v_bundle.scheduled_capacity);
+      else
+        v_intended := '{}'::jsonb;
+      end if;
+    else
+      v_arrangement := 'individual';
+      if v_count <> 1 then
+        raise exception 'An individual renewal covers exactly one shop.'
+          using errcode = '22023';
+      end if;
+
+      select sub.* into v_sub
+      from public.shop_subscriptions as sub
+      where sub.shop_id = p_shop_ids[1]
+      for update;
+
+      if not found or v_sub.arrangement <> 'individual' or v_sub.seller_account_id <> v_account_id then
+        raise exception 'No individual subscription exists for this shop.'
+          using errcode = 'P0002';
+      end if;
+      if v_sub.status not in ('active', 'grace') then
+        raise exception 'This subscription has expired. Purchase a new plan instead.'
+          using errcode = 'P0001';
+      end if;
+      if pg_catalog.now() < v_sub.coverage_start then
+        raise exception 'This shop already has coverage scheduled.'
+          using errcode = 'P0001';
+      end if;
+
+      v_anchor := v_sub.coverage_end;
+      v_intended := '{}'::jsonb;
+    end if;
+
+    for v_shop_id in select pg_catalog.unnest(p_shop_ids) as shop_id loop
+      v_starts := v_starts || jsonb_build_object(v_shop_id::text, v_anchor);
+    end loop;
+
+    v_base := 25000::bigint * v_count * p_billing_period_months;
+    v_amount := v_base - (v_base * v_discount) / 100;
+    v_coverage_start := v_anchor;
+    v_coverage_end := v_anchor + p_billing_period_months * interval '1 month';
+    v_intended := v_intended || jsonb_build_object('shop_starts', v_starts);
+
+  elsif p_kind = 'upgrade' then
+    v_arrangement := 'bundle';
+    if p_bundle_id is null then
+      raise exception 'bundle_id is required for an upgrade.'
+        using errcode = '22023';
+    end if;
+
+    select b.* into v_bundle
+    from public.subscription_bundles as b
+    where b.id = p_bundle_id
+    for update;
+
+    if not found or v_bundle.seller_account_id <> v_account_id then
+      raise exception 'Bundle not found.'
+        using errcode = 'P0002';
+    end if;
+    if pg_catalog.now() >= v_bundle.period_end then
+      raise exception 'This bundle period has ended. Renew the bundle before adding shops.'
+        using errcode = 'P0001';
+    end if;
+
+    for v_shop_id in select pg_catalog.unnest(p_shop_ids) as shop_id loop
+      if exists (select 1 from public.bundle_shops as bs where bs.shop_id = v_shop_id) then
+        raise exception 'A selected shop is already in a bundle.'
+          using errcode = 'P0001';
+      end if;
+      if exists (
+        select 1 from public.shop_subscriptions as sub
+        where sub.shop_id = v_shop_id and sub.status in ('active', 'grace')
+          and sub.coverage_end > pg_catalog.now()
+      ) then
+        raise exception 'A selected shop already has paid coverage.'
+          using errcode = 'P0001';
+      end if;
+      v_starts := v_starts || jsonb_build_object(v_shop_id::text, pg_catalog.now());
+    end loop;
+
+    v_total_selected := (select pg_catalog.count(*) from public.bundle_shops as bs where bs.bundle_id = v_bundle.id) + v_count;
+    v_new_capacity := greatest(
+      v_bundle.capacity,
+      ((v_total_selected + 4) / 5) * 5);
+    if v_new_capacity > 500 then
+      raise exception 'Bundle capacity cannot exceed 500 shops.'
+        using errcode = '22023';
+    end if;
+
+    v_base := 25000::bigint * v_count * v_bundle.billing_period_months;
+    v_full_net := v_base - (v_base * public.subscription_discount_percent(v_bundle.billing_period_months)) / 100;
+    v_frac := extract(epoch from (v_bundle.period_end - pg_catalog.now()))
+      / nullif(extract(epoch from (v_bundle.period_end - v_bundle.period_start)), 0);
+    v_frac := least(greatest(v_frac, 0), 1);
+    v_amount := pg_catalog.round(v_full_net::numeric * v_frac)::bigint;
+    if v_amount < 1 then
+      raise exception 'Nothing remains in the current bundle period to upgrade.'
+        using errcode = 'P0001';
+    end if;
+
+    v_coverage_start := pg_catalog.now();
+    v_coverage_end := v_bundle.period_end;
+    v_intended := jsonb_build_object(
+      'shop_starts', v_starts,
+      'new_capacity', v_new_capacity);
+
+  elsif p_kind = 'retention_purchase' then
+    v_arrangement := 'retention';
+    if p_bundle_id is not null then
+      raise exception 'bundle_id is not used for retention purchases.'
+        using errcode = '22023';
+    end if;
+
+    for v_shop_id in select pg_catalog.unnest(p_shop_ids) as shop_id loop
+      if exists (
+        select 1 from public.retention_entitlements as ent
+        where ent.shop_id = v_shop_id
+          and ent.status in ('active', 'grace')
+          and ent.period_end > pg_catalog.now()
+      ) then
+        raise exception 'A selected shop already has extended retention. Use renewal instead.'
+          using errcode = 'P0001';
+      end if;
+      v_starts := v_starts || jsonb_build_object(v_shop_id::text, pg_catalog.now());
+    end loop;
+
+    v_base := 25000::bigint * v_count * p_billing_period_months;
+    v_amount := v_base - (v_base * v_discount) / 100;
+    v_coverage_start := pg_catalog.now();
+    v_coverage_end := v_coverage_start + p_billing_period_months * interval '1 month';
+    v_intended := jsonb_build_object('shop_starts', v_starts);
+
+  else -- retention_renewal
+    v_arrangement := 'retention';
+    if p_bundle_id is not null then
+      raise exception 'bundle_id is not used for retention renewals.'
+        using errcode = '22023';
+    end if;
+
+    for v_shop_id in select pg_catalog.unnest(p_shop_ids) as shop_id loop
+      select ent.* into v_ent
+      from public.retention_entitlements as ent
+      where ent.shop_id = v_shop_id
+      for update;
+
+      if not found or v_ent.seller_account_id <> v_account_id then
+        raise exception 'No retention entitlement exists for a selected shop.'
+          using errcode = 'P0002';
+      end if;
+      if v_ent.status not in ('active', 'grace') then
+        raise exception 'Extended retention has expired for a selected shop. Purchase it again instead.'
+          using errcode = 'P0001';
+      end if;
+      v_starts := v_starts || jsonb_build_object(v_shop_id::text, v_ent.period_end);
+    end loop;
+
+    v_base := 25000::bigint * v_count * p_billing_period_months;
+    v_amount := v_base - (v_base * v_discount) / 100;
+    v_coverage_start := (select pg_catalog.min((value)::timestamptz) from pg_catalog.jsonb_each_text(v_starts) as e(key, value));
+    v_coverage_end := (select pg_catalog.max((value)::timestamptz + p_billing_period_months * interval '1 month') from pg_catalog.jsonb_each_text(v_starts) as e(key, value));
+    v_intended := jsonb_build_object('shop_starts', v_starts);
+  end if;
+
+  insert into public.payment_attempts (
+    seller_account_id, kind, arrangement, bundle_id, shop_ids,
+    billing_period_months, amount_minor, currency, status, phone_number,
+    intended, coverage_start, coverage_end, expires_at
+  ) values (
+    v_account_id, p_kind, v_arrangement, p_bundle_id, p_shop_ids,
+    p_billing_period_months, v_amount, 'KES', 'created', v_phone,
+    v_intended, v_coverage_start, v_coverage_end, v_expires_at
+  )
+  returning id into v_attempt_id;
+
+  perform public.record_subscription_audit(
+    v_account_id, 'payment_attempt_created', 'seller',
+    null, p_bundle_id, v_attempt_id, v_uid, null,
+    jsonb_build_object('kind', p_kind, 'arrangement', v_arrangement,
+                       'amount_minor', v_amount, 'shop_count', v_count));
+
+  return query select v_attempt_id, v_amount, 'KES'::text, 'created'::text, v_expires_at;
+end;
+$$;
+
+revoke execute on function public.create_subscription_payment(text, uuid[], integer, text, uuid, integer) from public, anon;
+grant execute on function public.create_subscription_payment(text, uuid[], integer, text, uuid, integer) to authenticated;

@@ -258,14 +258,16 @@ begin
 
   -- Expired shop
   update public.seller_accounts
-  set trial_started_at = pg_catalog.now() - interval '40 days'
+  set trial_started_at = pg_catalog.now() - interval '40 days',
+      trial_ends_at = null,
+      trial_shop_id = null
   where id = v_account;
   begin
     perform public.create_order('phase7-expired-' || v_token, v_slug_expired, 'Jane', '+254712345678', 'collection', null,
       jsonb_build_array(jsonb_build_object('product_id', v_p_tracked, 'quantity', 1)), false);
     raise exception 'Expected expired shop rejection';
   exception when others then
-    if sqlerrm not like 'Shop is not accepting orders%' then raise; end if;
+    if sqlerrm not like 'This shop is temporarily unavailable%' then raise; end if;
   end;
   update public.seller_accounts
   set trial_started_at = pg_catalog.now()

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useSellerTrialStatus } from './useSellerAccounts'
 
 interface TrialSummaryCardProps {
@@ -44,7 +45,10 @@ export function TrialSummaryCard({ sellerAccountId }: TrialSummaryCardProps) {
                   : 'Expired'}
             </span>
           </p>
-          <p className="mt-1">This is one shared 30-day trial for all shops under this seller account.</p>
+          <p className="mt-1">
+            New trials are 28 days for your first published shop. Accounts that started under the
+            earlier shared trial keep their original end date.
+          </p>
           {trial.data.startedAt ? (
             <p className="mt-1">Started: {formatLocalDate(trial.data.startedAt)}</p>
           ) : null}
@@ -61,8 +65,11 @@ export function TrialSummaryCard({ sellerAccountId }: TrialSummaryCardProps) {
           ) : null}
           {trial.data.status === 'expired' ? (
             <p className="mt-2">
-              Your shop lifecycle settings remain unchanged. Contact Tokologue support for next
-              steps; this dashboard does not process payments.
+              Your shop lifecycle settings remain unchanged. Add a plan in{' '}
+              <Link to="/workspace/billing" className="font-semibold text-brand-dark underline">
+                Billing
+              </Link>{' '}
+              to keep accepting orders.
             </p>
           ) : null}
         </div>

@@ -43,11 +43,11 @@ Both a central discovery directory and standalone shareable shop/catalogue links
 - Unlisted shops remain accessible through direct links but are excluded from central discovery.
 - Temporarily closed shops remain visible but cannot accept new orders.
 - A shop name can change without changing its stable public URL.
-- A one-time 30-day trial begins when the seller explicitly publishes their first shop.
+- A one-time 28-day trial begins when the seller explicitly publishes their first shop, and covers only that shop (Phase 10 owner spec; supersedes the earlier 30-day shared-trial default).
 - Running shops are paid. Extended sales-record retention is a paid add-on.
 - Subscription expiry must not delete shops or existing orders. New order acceptance/placement behaviour must follow the subscription policy; existing order fulfilment and access must be preserved.
 
-**Implementation default to validate:** shops published during the initial 30-day trial window are covered by that trial.
+**Phase 10 pricing (owner spec):** KES 250/shop/month; individual = 1 shop; bundles in multiples of 5 shops (capacity 5–500); term discounts 6 months −15%, 12 months −25%, no stacking; calendar-month periods; prorated mid-period additions/upgrades; downgrades effective at period end. Accounts whose trial already started under the earlier shared 30-day rule keep that grandfathered coverage until its original end (no retroactive lockout).
 
 ## 5. Products and inventory
 
@@ -74,7 +74,7 @@ Rules:
 
 ## 6. Customer discovery
 
-- Discovery is shop-first: the central directory lists published shops; customers then browse products inside a shop. There is no global cross-shop product feed or product-discovery tab (correction decision, Phase 8/9 corrections). Direct product URLs, share links and in-shop browsing/search still work; legacy `?tab=products` links land on shop browsing.
+- Discovery is shop-first: the central directory lists published shops; customers then browse products inside a shop. There is no global cross-shop product feed or product-discovery tab (correction decision, Phase 8/9 corrections). Direct product URLs, share links and in-shop browsing/search still work; legacy `?tab=products` links land on shop browsing. Each published product page (`/shop/:slug/products/:productId`) exposes its stable shareable URL with copy/native-share controls. The customer header entry is labelled "Discover shops".
 - Shop-specific search searches only that shop's catalogue.
 - Hidden and archived products are excluded from discovery.
 - Out-of-stock products may remain visible with ordering disabled.
@@ -114,7 +114,7 @@ Core statuses:
 - Cancellation requested (by the customer via tracking link, or seller-recorded after customer contact; seller approves or rejects)
 
 Rules:
-- Sellers manage orders from a combined dashboard with shop-level filters. The seller-wide Orders view (`/workspace/orders`) aggregates orders across every shop the seller may manage (server-resolved membership; optional single-shop filter), shows the shop name and customer WhatsApp number on each row, and supports status/fulfilment/date search. Search matches order reference, customer name, ordered product titles, and WhatsApp numbers in any supported form (`07...`, `01...`, `+254...`, `254...`). The shop-scoped list remains as a contextual shortcut inside each shop.
+- Sellers manage orders from a combined dashboard with shop-level filters. The seller-wide Orders view (`/workspace/orders`) aggregates orders across every shop the seller may manage (server-resolved membership; optional single-shop filter), shows the shop name and customer WhatsApp number on each row, and supports status/fulfilment/date search. Search matches order reference, customer name, ordered product titles, and WhatsApp numbers in any supported form (`07...`, `01...`, `+254...`, `254...`), including formatted input with spaces/dashes and partial local fragments (e.g. `0712`, `712-345`). The shop-scoped list remains as a contextual shortcut inside each shop.
 - Order status changes are recorded with timestamp and actor.
 - Sellers accept or reject whole orders; no silent partial acceptance.
 - Sellers may cancel accepted orders with a reason. Sellers may also cancel on behalf of a customer (`Cancel on behalf of customer`, required reason) from pending, accepted, processing, ready-for-collection, out-for-delivery, or cancellation-requested states; this is a direct transition to Cancelled through the same atomic workflow (seller-actor history; previously deducted stock restored exactly once; nothing restored for never-deducted pending orders). This complements — and does not replace — the customer tracking-link cancellation request, which still lands in Cancellation requested for seller approve/reject.

@@ -35,7 +35,7 @@ export function StorefrontLayout() {
               aria-current={isDiscoverPath ? 'page' : undefined}
               className={discoveryLinkClass(isDiscoverPath)}
             >
-              Shops
+              Discover shops
             </NavLink>
           </nav>
 

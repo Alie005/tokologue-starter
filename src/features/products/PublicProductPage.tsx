@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { ImageOff, ShoppingBag } from 'lucide-react'
+import { Check, Copy, ImageOff, Share2, ShoppingBag } from 'lucide-react'
 import { errorClasses } from '../auth/styles'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { useCart } from '../cart/cartContext'
 import { ShopContactLinks } from '../shops/ShopContactLinks'
+import { buildPublicProductUrl } from '../shops/publicShopUrl'
 import { PublicFulfillmentInfo } from '../shops/PublicFulfillmentInfo'
 import { usePublicShop } from '../shops/useShops'
 import { formatKes } from './money'
@@ -43,6 +44,34 @@ export function PublicProductPage() {
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
   const [failedImagePaths, setFailedImagePaths] = useState<ReadonlySet<string>>(new Set())
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
+  const canShare = typeof navigator !== 'undefined' && 'share' in navigator && typeof navigator.share === 'function'
+  const productUrl = buildPublicProductUrl(slug, productId)
+
+  async function copyProductUrl() {
+    try {
+      await navigator.clipboard.writeText(productUrl)
+      setCopyStatus('copied')
+    } catch {
+      setCopyStatus('error')
+    }
+  }
+
+  async function shareProductUrl() {
+    if (!canShare || !product) {
+      await copyProductUrl()
+      return
+    }
+    try {
+      await navigator.share({
+        title: product.title,
+        text: product.title,
+        url: productUrl,
+      })
+    } catch {
+      setCopyStatus('error')
+    }
+  }
 
   const moreQuery = usePublicCatalogue(slug, { page: 0, pageSize: 5 })
   const moreProducts = (moreQuery.data?.products ?? []).filter((item) => item.id !== productId).slice(0, 4)
@@ -255,6 +284,45 @@ export function PublicProductPage() {
           {product.description ? (
             <p className="mt-4 whitespace-pre-line text-sm leading-6 text-muted">{product.description}</p>
           ) : null}
+
+          <div className="mt-5">
+            <label className="sr-only" htmlFor="public-product-url">Public product URL</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="public-product-url"
+                aria-label="Public product URL"
+                readOnly
+                value={productUrl}
+                onFocus={(event) => event.currentTarget.select()}
+                className="w-full min-w-0 flex-[1_1_13rem] rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink sm:w-64 sm:flex-none sm:text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => void copyProductUrl()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+              >
+                {copyStatus === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                Copy URL
+              </button>
+              {canShare ? (
+                <button
+                  type="button"
+                  onClick={() => void shareProductUrl()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+                >
+                  <Share2 size={16} aria-hidden="true" /> Share
+                </button>
+              ) : null}
+            </div>
+            {copyStatus === 'copied' ? (
+              <p role="status" className="mt-2 text-xs font-medium text-green-700">Product URL copied.</p>
+            ) : null}
+            {copyStatus === 'error' ? (
+              <p role="alert" className="mt-2 text-xs text-red-700">
+                Copy or share is unavailable. Select the URL above to copy it manually.
+              </p>
+            ) : null}
+          </div>
 
           {variantsQuery.isLoading ? (
             <p className="mt-6 text-sm text-muted" role="status">Loading options…</p>

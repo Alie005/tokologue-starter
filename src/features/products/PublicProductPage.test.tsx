@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CartProvider } from '../cart/cartContext'
@@ -36,7 +37,6 @@ vi.mock('../shops/useShops', () => ({
 
 const product: PublicProduct = {
   id: 'product-1',
-  shopId: 'shop-1',
   shopSlug: 'corner-shop',
   title: 'Canvas Tote',
   description: 'A sturdy everyday tote.',
@@ -204,5 +204,25 @@ describe('PublicProductPage', () => {
     renderPage()
 
     expect(screen.getByText('No photo available')).toBeInTheDocument()
+  })
+
+  it('exposes the stable product URL with copy feedback', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    state.product = product
+    renderPage()
+
+    const input = screen.getByLabelText('Public product URL') as HTMLInputElement
+    expect(input.value).toContain('/shop/corner-shop/products/product-1')
+
+    await user.click(screen.getByRole('button', { name: 'Copy URL' }))
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/shop/corner-shop/products/product-1'))
+    })
+    expect(await screen.findByText('Product URL copied.')).toBeInTheDocument()
   })
 })

@@ -100,7 +100,7 @@ export function ShopVisibilityTab() {
     if (pending?.kind === 'publish') {
       return {
         title: `Publish ${shop.name}?`,
-        description: 'Publishing makes this shop publicly accessible. The 30-day trial starts only when the first shop under this seller account is published. Its URL and first publication date will be preserved.',
+        description: 'Publishing makes this shop publicly accessible. The 28-day trial starts only when the first shop under this seller account is published and covers that shop. Its URL and first publication date will be preserved.',
         confirmLabel: isPublishing || publishShop.isPending ? 'Publishing…' : 'Publish shop',
         variant: 'primary' as const,
         onConfirm: () => void runPublish(),
@@ -149,7 +149,7 @@ export function ShopVisibilityTab() {
                 >
                   Publish shop
                 </button>
-                <p className="mt-2 text-xs text-muted">Publishing makes this shop public. Your 30-day free trial starts when your first shop is published.</p>
+                <p className="mt-2 text-xs text-muted">Publishing makes this shop public. Your 28-day free trial starts when your first shop is published.</p>
               </div>
             ) : null}
 

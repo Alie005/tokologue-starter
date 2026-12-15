@@ -35,11 +35,10 @@ describe('actionsForOrder', () => {
     expect(actionIds('out_for_delivery', 'delivery')).toEqual(['completed', 'cancel'])
   })
 
-  it('allows approve/reject plus direct cancel-on-behalf while a cancellation is requested', () => {
+  it('allows only approve/reject while a cancellation is requested (no duplicate direct cancel)', () => {
     expect(actionIds('cancellation_requested', 'collection')).toEqual([
       'approve_cancellation',
       'reject_cancellation',
-      'cancel',
     ])
   })
 

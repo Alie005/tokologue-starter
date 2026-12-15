@@ -238,9 +238,9 @@ describe('SellerOrderDetailPage', () => {
     await screen.findByText('Canvas Tote')
     expect(screen.getByText(/customer has asked to cancel/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Approve cancellation' }))
+    await user.click(screen.getByRole('button', { name: 'Approve cancellation request' }))
     const dialog = screen.getByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: 'Approve cancellation' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Approve cancellation request' }))
 
     await waitFor(() => {
       expect(mutationCalls('approve_order_cancellation')).toHaveLength(1)
@@ -341,6 +341,10 @@ describe('SellerOrderDetailPage', () => {
     await screen.findByText('The bag arrived torn.')
     expect(screen.getByText('Customer issue reports')).toBeInTheDocument()
 
+    await user.type(
+      screen.getByLabelText(/Seller note for/),
+      'We will replace the torn bag today.',
+    )
     await user.click(screen.getByRole('button', { name: 'Mark resolved' }))
     await waitFor(() => {
       expect(mutationCalls('set_order_issue_report_status')).toHaveLength(1)
@@ -348,6 +352,50 @@ describe('SellerOrderDetailPage', () => {
     expect(mutationCalls('set_order_issue_report_status')[0].args).toMatchObject({
       p_report_id: 'report-1',
       p_status: 'resolved',
+      p_resolution_note: 'We will replace the torn bag today.',
     })
+  })
+
+  it('always shows the issue reports section with an empty state', async () => {
+    renderDetail()
+    await screen.findByText('Canvas Tote')
+
+    expect(screen.getByText('Customer issue reports')).toBeInTheDocument()
+    expect(screen.getByText(/No issue reports yet/)).toBeInTheDocument()
+  })
+
+  it('offers only approve/reject while cancellation is requested (no duplicate direct cancel)', async () => {
+    rpcState.detail = makeDetail({ status: 'cancellation_requested' })
+    renderDetail()
+    await screen.findByText('Canvas Tote')
+
+    expect(screen.getByRole('button', { name: 'Approve cancellation request' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reject cancellation request' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel on behalf of customer' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the order Pending and refetches after a failed acceptance (insufficient stock)', async () => {
+    const user = userEvent.setup()
+    rpcState.mutationError = {
+      message: 'Insufficient stock for "Canvas Tote": requested 2, available 1.',
+    }
+    renderDetail()
+    await screen.findByText('Canvas Tote')
+    const detailCallsBefore = mutationCalls('get_seller_order_detail').length
+
+    await user.click(screen.getByRole('button', { name: 'Accept order' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Accept order' }))
+
+    expect(await within(dialog).findByText(/Insufficient stock/)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(mutationCalls('get_seller_order_detail').length).toBeGreaterThan(detailCallsBefore)
+    })
+    expect(mutationCalls('accept_order')).toHaveLength(1)
+    // The dialog stays open with the error; the page itself still shows the
+    // server-confirmed Pending state and the Accept action (no optimistic
+    // Accepted state was applied).
+    expect(screen.getAllByText('Pending').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Accepted')).not.toBeInTheDocument()
   })
 })

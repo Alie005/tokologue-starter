@@ -138,7 +138,9 @@ describe('PublicShopPage', () => {
     renderPage()
 
     expect(screen.getByText('Not accepting orders')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('selling plan has expired')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'This shop is temporarily unavailable and cannot accept orders.',
+    )
     expect(screen.queryByRole('link', { name: 'Instagram' })).not.toBeInTheDocument()
   })
 it('copies the complete public URL', async () => {

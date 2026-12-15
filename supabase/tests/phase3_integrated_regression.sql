@@ -770,12 +770,12 @@ begin
 
   if v_trial_status is distinct from 'active'
      or v_trial_started_at is distinct from v_trial_a
-     or v_trial_ends_at is distinct from v_trial_a + interval '30 days'
+     or v_trial_ends_at is distinct from v_trial_a + interval '28 days'
      or v_days_remaining is null
      or v_days_remaining < 1
-     or v_days_remaining > 30 then
+     or v_days_remaining > 28 then
     reset role;
-    raise exception 'FAIL: trial status, exact 30-day end, or remaining days are incorrect';
+    raise exception 'FAIL: trial status, exact 28-day end, or remaining days are incorrect';
   end if;
   reset role;
 
@@ -836,6 +836,18 @@ begin
      or v_primary_slug is distinct from 'phase3-' || v_token || '-hello-world' then
     raise exception 'FAIL: republishing or renaming reset timestamps or slug';
   end if;
+
+  -- Phase 10: under the 28-day trial rules only the first published shop is
+  -- trial-covered, so the additional shop carries a paid subscription.
+  insert into public.shop_subscriptions (
+    shop_id, seller_account_id, arrangement, billing_period_months, status,
+    coverage_start, coverage_end, grace_end
+  ) values (
+    v_shop_additional, v_account_a, 'individual', 1, 'active',
+    pg_catalog.now() - interval '1 day',
+    pg_catalog.now() + interval '29 days',
+    pg_catalog.now() + interval '32 days'
+  );
 
   -- A second shop under the same account does not restart the trial.
   -- Renaming/deleting it also leaves account trial eligibility unchanged.
@@ -1012,7 +1024,9 @@ begin
   reset role;
 
   update public.seller_accounts
-  set trial_started_at = now() - interval '31 days'
+  set trial_started_at = now() - interval '31 days',
+      trial_ends_at = null,
+      trial_shop_id = null
   where id = v_account_a;
 
   perform set_config(
@@ -1045,6 +1059,10 @@ begin
   update public.seller_accounts
   set trial_started_at = v_trial_a
   where id = v_account_a;
+
+  -- Phase 10 fixture cleanup: remove the paid subscription inserted above
+  -- so the privileged account DELETE below is not blocked by its FK.
+  delete from public.shop_subscriptions where shop_id = v_shop_additional;
 
   -- Privileged/admin DELETE is allowed by the trigger. A sentinel exception
   -- rolls back this test DELETE within its PL/pgSQL subtransaction.

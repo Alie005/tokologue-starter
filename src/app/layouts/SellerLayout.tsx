@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ClipboardList, Home, MoreHorizontal, Store, UserRound } from 'lucide-react'
+import { ClipboardList, CreditCard, Home, MoreHorizontal, Store, UserRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { TokologueMark } from '../../components/brand/TokologueMark'
 import { Drawer } from '../../components/ui/Drawer'
@@ -19,6 +19,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/workspace', icon: Home, end: true },
   { label: 'Shops', href: '/workspace/shops', icon: Store },
   { label: 'Orders', href: '/workspace/orders', icon: ClipboardList },
+  { label: 'Billing', href: '/workspace/billing', icon: CreditCard },
 ]
 
 function titleForRoute(pathname: string): string {
@@ -28,6 +29,8 @@ function titleForRoute(pathname: string): string {
   if (pathname.startsWith('/workspace/shops/')) return 'Shop'
   if (pathname.startsWith('/workspace/products')) return 'Products'
   if (pathname === '/workspace/account') return 'Account'
+  if (pathname === '/workspace/billing') return 'Billing'
+  if (pathname === '/workspace/sales') return 'Sales records'
   if (pathname === '/workspace/moderation') return 'Shop moderation'
   return 'Workspace overview'
 }
@@ -59,9 +62,15 @@ export function SellerLayout() {
           </p>
         ) : null}
       </section>
-      <nav className="space-y-1" aria-label="Account menu">
+      <nav aria-label="Account menu">
         <NavLink to="/workspace/account" onClick={() => setIsMenuOpen(false)} className={navClassName}>
           <UserRound size={18} strokeWidth={1.8} aria-hidden="true" /> Manage account
+        </NavLink>
+        <NavLink to="/workspace/billing" onClick={() => setIsMenuOpen(false)} className={navClassName}>
+          <CreditCard size={18} strokeWidth={1.8} aria-hidden="true" /> Billing and plans
+        </NavLink>
+        <NavLink to="/workspace/sales" onClick={() => setIsMenuOpen(false)} className={navClassName}>
+          <ClipboardList size={18} strokeWidth={1.8} aria-hidden="true" /> Sales records
         </NavLink>
       </nav>
       <SignOutButton />
@@ -137,7 +146,7 @@ export function SellerLayout() {
       </div>
 
       <nav aria-label="Seller" className="relative z-20 shrink-0 border-t border-line bg-white/95 backdrop-blur lg:hidden">
-        <div className="grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
           {NAV_ITEMS.map(({ label, href, icon: Icon, end }) => (
             <NavLink
               key={label}

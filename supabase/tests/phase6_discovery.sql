@@ -342,7 +342,8 @@ begin
   if v_bool then raise exception 'Discovery product must expose shop_is_expired=false for active trial.'; end if;
 
   update public.seller_accounts
-  set trial_started_at = pg_catalog.now() - interval '40 days'
+  set trial_started_at = pg_catalog.now() - interval '40 days',
+      trial_ends_at = pg_catalog.now() - interval '1 day'
   where id = v_account;
 
   select d.is_expired into v_bool from public.get_public_shop_by_slug(v_slug_pub) as d;

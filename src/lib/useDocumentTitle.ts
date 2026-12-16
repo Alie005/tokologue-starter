@@ -13,6 +13,9 @@ export function titleForPath(pathname: string): string {
   if (pathname === '/workspace') return 'Home · Tokologue'
   if (pathname === '/workspace/shops') return 'Shops · Tokologue'
   if (pathname === '/workspace/account') return 'Account · Tokologue'
+  if (pathname === '/workspace/billing') return 'Billing · Tokologue'
+  if (pathname === '/workspace/sales') return 'Sales records · Tokologue'
+  if (pathname === '/workspace/notifications') return 'Notifications · Tokologue'
   if (pathname === '/workspace/moderation') return 'Moderation · Tokologue'
   if (pathname.includes('/orders')) {
     return pathname.endsWith('/orders') ? 'Orders · Tokologue' : 'Order · Tokologue'

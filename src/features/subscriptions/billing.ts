@@ -298,3 +298,214 @@ export function formatBillingDate(value: string | null): string {
 export function isFinalAttemptStatus(status: string): boolean {
   return status === 'succeeded' || status === 'failed' || status === 'abandoned'
 }
+
+// ---------------------------------------------------------------------------
+// Phase 10 refinement: retention pricing, bundle tiers, scorecards, quotes
+// and the seller notification feed. Server calculations stay authoritative;
+// these helpers only mirror them for presentation and validation messages.
+// ---------------------------------------------------------------------------
+
+export const RETENTION_EXTRA_MONTH_PRICE_MINOR = 5000
+export const RETENTION_MAX_MONTHS = 12
+
+export function retentionChargeMinor(months: number): number | null {
+  if (!Number.isInteger(months) || months < 1 || months > RETENTION_MAX_MONTHS) return null
+  return (months - 1) * RETENTION_EXTRA_MONTH_PRICE_MINOR
+}
+
+export interface RetentionSelection {
+  shopId: string
+  months: number
+}
+
+export function retentionSelectionsFromRecord(
+  record: Record<string, number>,
+): RetentionSelection[] {
+  return Object.entries(record)
+    .map(([shopId, months]) => ({ shopId, months }))
+    .sort((a, b) => a.shopId.localeCompare(b.shopId))
+}
+
+export function retentionTotalMinor(selections: RetentionSelection[]): number {
+  return selections.reduce(
+    (sum, selection) => sum + (retentionChargeMinor(selection.months) ?? 0),
+    0,
+  )
+}
+
+export const BUNDLE_MAX_CAPACITY = 500
+
+export function bundleTierForCount(count: number): number | null {
+  if (!Number.isInteger(count) || count < 1) return null
+  const tier = Math.max(5, Math.ceil(count / 5) * 5)
+  return tier <= BUNDLE_MAX_CAPACITY ? tier : null
+}
+
+export function bundleTierLabel(capacity: number): string {
+  return `Tier ${capacity / 5} — ${capacity} shops`
+}
+
+const ACCEPTING_COVERAGE_STATES: CoverageState[] = ['trial', 'active', 'grace']
+
+export function countShopsAcceptingOrders(shops: BillingShop[]): number {
+  return shops.filter(
+    (shop) => shop.shopStatus === 'published' && ACCEPTING_COVERAGE_STATES.includes(shop.coverageState),
+  ).length
+}
+
+export interface NextRenewalInfo {
+  date: string
+  days: number
+}
+
+export function nextRenewalInfo(shops: BillingShop[], now: Date = new Date()): NextRenewalInfo | null {
+  const upcoming = shops
+    .map((shop) => shop.coverageEnd)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new Date(value))
+    .filter((date) => !Number.isNaN(date.getTime()) && date.getTime() > now.getTime())
+    .sort((a, b) => a.getTime() - b.getTime())
+  const next = upcoming[0]
+  if (!next) return null
+  return {
+    date: next.toISOString(),
+    days: Math.ceil((next.getTime() - now.getTime()) / 86_400_000),
+  }
+}
+
+export interface PurchaseQuote extends Quote {
+  retentionMinor: number
+}
+
+interface RawPurchaseQuote extends RawQuote {
+  retention_minor: number | string
+}
+
+export function mapPurchaseQuote(raw: RawPurchaseQuote): PurchaseQuote {
+  return {
+    ...mapQuote(raw),
+    retentionMinor: Number(raw.retention_minor),
+  }
+}
+
+export interface RetentionOverviewRow {
+  shopId: string
+  shopName: string
+  durationMonths: number
+  paymentStatus: string
+  amountDueMinor: number
+  dueDate: string
+  periodEnd: string | null
+}
+
+interface RawRetentionOverview {
+  shop_id: string
+  shop_name: string
+  duration_months: number
+  payment_status: string
+  amount_due_minor: number | string
+  due_date: string
+  period_end: string | null
+}
+
+export function mapRetentionOverview(raw: RawRetentionOverview): RetentionOverviewRow {
+  return {
+    shopId: raw.shop_id,
+    shopName: raw.shop_name,
+    durationMonths: raw.duration_months,
+    paymentStatus: raw.payment_status,
+    amountDueMinor: Number(raw.amount_due_minor),
+    dueDate: raw.due_date,
+    periodEnd: raw.period_end,
+  }
+}
+
+export interface NotificationFeedItem {
+  id: string
+  kind: string
+  title: string
+  body: string
+  linkPath: string | null
+  shopId: string | null
+  shopName: string | null
+  orderId: string | null
+  isRead: boolean
+  isResolved: boolean
+  resolvedAt: string | null
+  createdAt: string
+}
+
+interface RawNotificationFeedItem {
+  id: string
+  kind: string
+  title: string
+  body: string
+  link_path: string | null
+  shop_id: string | null
+  shop_name: string | null
+  order_id: string | null
+  is_read: boolean
+  is_resolved: boolean
+  resolved_at: string | null
+  created_at: string
+}
+
+export function mapNotificationFeedItem(raw: RawNotificationFeedItem): NotificationFeedItem {
+  return {
+    id: raw.id,
+    kind: raw.kind,
+    title: raw.title,
+    body: raw.body,
+    linkPath: raw.link_path,
+    shopId: raw.shop_id,
+    shopName: raw.shop_name,
+    orderId: raw.order_id,
+    isRead: raw.is_read,
+    isResolved: raw.is_resolved,
+    resolvedAt: raw.resolved_at,
+    createdAt: raw.created_at,
+  }
+}
+
+export type PurchaseFlowMode = 'purchase' | 'renewal' | 'upgrade'
+
+export interface PurchaseConfigLike {
+  mode: PurchaseFlowMode
+  arrangement: 'individual' | 'bundle'
+  shopIds: string[]
+  bundleId: string | null
+  months: number
+  bundleMemberShopIds?: string[]
+  bundleMemberCount?: number
+}
+
+export function purchaseConfigError(config: PurchaseConfigLike): string | null {
+  const count = config.shopIds.length
+  if (count === 0) return 'Select at least one shop.'
+  if (config.mode === 'purchase') {
+    if (config.arrangement === 'individual') {
+      if (count !== 1) return 'An individual subscription covers exactly one shop.'
+      return null
+    }
+    const tier = bundleTierForCount(count)
+    if (tier === null) return 'A bundle can cover at most 500 shops.'
+    if (count !== tier) {
+      return `Select exactly ${tier} shops for ${bundleTierLabel(tier)} — ${count} selected so far.`
+    }
+    return null
+  }
+  if (config.mode === 'renewal') {
+    if (config.bundleId && config.bundleMemberShopIds) {
+      const members = new Set(config.bundleMemberShopIds)
+      const exact =
+        count === members.size && config.shopIds.every((shopId) => members.has(shopId))
+      if (!exact) return 'A bundle renewal must cover exactly the shops currently in the bundle.'
+      return null
+    }
+    if (count !== 1) return 'An individual renewal covers exactly one shop.'
+    return null
+  }
+  const total = (config.bundleMemberCount ?? 0) + count
+  if (bundleTierForCount(total) === null) return 'A bundle can cover at most 500 shops.'
+  return null
+}

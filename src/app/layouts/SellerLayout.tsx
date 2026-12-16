@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ClipboardList, CreditCard, Home, MoreHorizontal, Store, UserRound } from 'lucide-react'
+import { Bell, ClipboardList, CreditCard, Home, MoreHorizontal, Store, TrendingUp, UserRound } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { TokologueMark } from '../../components/brand/TokologueMark'
 import { Drawer } from '../../components/ui/Drawer'
@@ -7,9 +7,11 @@ import { useAuth } from '../../features/auth/auth-context'
 import { SignOutButton } from '../../features/auth/SignOutButton'
 import { useSellerAccounts } from '../../features/shops/useSellerAccounts'
 import { useSellerOrderCountsAll } from '../../features/orders/useSellerOrders'
+import { useNotificationFeed } from '../../features/subscriptions/useNotifications'
 
 interface NavItem {
   label: string
+  mobileLabel?: string
   href: string
   icon: typeof Home
   end?: boolean
@@ -18,9 +20,15 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/workspace', icon: Home, end: true },
   { label: 'Shops', href: '/workspace/shops', icon: Store },
-  { label: 'Orders', href: '/workspace/orders', icon: ClipboardList },
+  { label: 'Pending Orders', mobileLabel: 'Orders', href: '/workspace/orders', icon: ClipboardList },
   { label: 'Billing', href: '/workspace/billing', icon: CreditCard },
+  { label: 'Sales', href: '/workspace/sales', icon: TrendingUp },
+  { label: 'Notifications', href: '/workspace/notifications', icon: Bell },
 ]
+
+// Mobile bottom tabs: Home stays reachable via the header logo (and the
+// desktop sidebar) so Sales and Notifications fit without crowding.
+const MOBILE_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter((item) => item.href !== '/workspace')
 
 function titleForRoute(pathname: string): string {
   if (pathname === '/workspace/orders' || pathname.endsWith('/orders')) return 'Orders'
@@ -31,6 +39,7 @@ function titleForRoute(pathname: string): string {
   if (pathname === '/workspace/account') return 'Account'
   if (pathname === '/workspace/billing') return 'Billing'
   if (pathname === '/workspace/sales') return 'Sales records'
+  if (pathname === '/workspace/notifications') return 'Notifications'
   if (pathname === '/workspace/moderation') return 'Shop moderation'
   return 'Workspace overview'
 }
@@ -47,6 +56,9 @@ export function SellerLayout() {
   const { data: sellerAccounts = [] } = useSellerAccounts()
   const { data: orderCounts } = useSellerOrderCountsAll(null)
   const pendingOrderCount = orderCounts?.pending ?? 0
+  const primaryAccountForFeed = sellerAccounts[0] ?? null
+  const { data: notificationFeed } = useNotificationFeed(primaryAccountForFeed?.id ?? '')
+  const activeNotificationCount = (notificationFeed ?? []).filter((item) => !item.isResolved).length
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const primaryAccount = sellerAccounts[0] ?? null
   const pageTitle = titleForRoute(pathname)
@@ -71,6 +83,9 @@ export function SellerLayout() {
         </NavLink>
         <NavLink to="/workspace/sales" onClick={() => setIsMenuOpen(false)} className={navClassName}>
           <ClipboardList size={18} strokeWidth={1.8} aria-hidden="true" /> Sales records
+        </NavLink>
+        <NavLink to="/workspace/notifications" onClick={() => setIsMenuOpen(false)} className={navClassName}>
+          <Bell size={18} strokeWidth={1.8} aria-hidden="true" /> Notifications
         </NavLink>
       </nav>
       <SignOutButton />
@@ -101,6 +116,15 @@ export function SellerLayout() {
                 >
                   {pendingOrderCount}
                 </span>
+              ) : null}
+              {href === '/workspace/notifications' && activeNotificationCount > 0 ? (
+                <>
+                  <span
+                    className="ml-auto h-2.5 w-2.5 rounded-full bg-red-600"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">({activeNotificationCount} active)</span>
+                </>
               ) : null}
             </NavLink>
           ))}
@@ -146,14 +170,14 @@ export function SellerLayout() {
       </div>
 
       <nav aria-label="Seller" className="relative z-20 shrink-0 border-t border-line bg-white/95 backdrop-blur lg:hidden">
-        <div className="grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
-          {NAV_ITEMS.map(({ label, href, icon: Icon, end }) => (
+        <div className="grid grid-cols-6 pb-[env(safe-area-inset-bottom)]">
+          {MOBILE_NAV_ITEMS.map(({ label, mobileLabel, href, icon: Icon, end }) => (
             <NavLink
               key={label}
               to={href}
               end={end}
               className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium ${
+                `flex min-h-14 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] font-medium leading-tight ${
                   isActive ? 'text-brand-dark' : 'text-muted'
                 }`
               }
@@ -168,8 +192,14 @@ export function SellerLayout() {
                     {pendingOrderCount}
                   </span>
                 ) : null}
+                {href === '/workspace/notifications' && activeNotificationCount > 0 ? (
+                  <>
+                    <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-red-600" aria-hidden="true" />
+                    <span className="sr-only">({activeNotificationCount} active)</span>
+                  </>
+                ) : null}
               </span>
-              {label}
+              {mobileLabel ?? label}
             </NavLink>
           ))}
           <button
@@ -178,7 +208,7 @@ export function SellerLayout() {
             aria-label="Open account menu"
             aria-haspopup="dialog"
             aria-expanded={isMenuOpen}
-            className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted"
+            className="flex min-h-14 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] font-medium leading-tight text-muted"
           >
             <MoreHorizontal size={20} strokeWidth={1.8} aria-hidden="true" />
             More

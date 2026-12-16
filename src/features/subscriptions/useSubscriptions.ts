@@ -7,10 +7,13 @@ import {
   mapBundle,
   mapNotification,
   mapPaymentAttempt,
+  mapPurchaseQuote,
   mapQuote,
+  mapRetentionOverview,
   mapSnapshotJob,
   type BillingPeriodMonths,
   type PaymentKind,
+  type RetentionSelection,
 } from './billing'
 
 function requireSupabase() {
@@ -213,6 +216,68 @@ export function useSubscriptionQuote(input: QuoteInput | null) {
   })
 }
 
+export interface PurchaseQuoteInput {
+  shopIds: string[]
+  months: BillingPeriodMonths
+  bundleCapacity: number | null
+  retentionSelections: RetentionSelection[]
+}
+
+function retentionSelectionsKey(selections: RetentionSelection[]): string {
+  return selections.map((selection) => `${selection.shopId}:${selection.months}`).join(',')
+}
+
+export function usePurchaseQuote(input: PurchaseQuoteInput | null) {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+
+  return useQuery({
+    queryKey: [
+      'purchase-quote',
+      userId,
+      input?.shopIds.join(',') ?? '',
+      input?.months ?? 0,
+      input?.bundleCapacity ?? 0,
+      input ? retentionSelectionsKey(input.retentionSelections) : '',
+    ],
+    enabled: Boolean(userId) && Boolean(supabase) && Boolean(input) && (input?.shopIds.length ?? 0) > 0,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const client = requireSupabase()
+      const { data, error } = await client.rpc('quote_purchase', {
+        p_shop_ids: input?.shopIds ?? [],
+        p_billing_period_months: input?.months ?? 1,
+        p_bundle_capacity: input?.bundleCapacity ?? null,
+        p_retention_selections: (input?.retentionSelections ?? []).map((selection) => ({
+          shop_id: selection.shopId,
+          months: selection.months,
+        })),
+      })
+      if (error) throw error
+      const row = ((data as Parameters<typeof mapPurchaseQuote>[0][] | null) ?? [])[0]
+      return row ? mapPurchaseQuote(row) : null
+    },
+  })
+}
+
+export function useRetentionOverview(sellerAccountId: string) {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+
+  return useQuery({
+    queryKey: ['retention-overview', userId, sellerAccountId],
+    enabled: Boolean(userId) && Boolean(sellerAccountId) && Boolean(supabase),
+    queryFn: async () => {
+      const client = requireSupabase()
+      const { data, error } = await client.rpc('get_retention_overview', {
+        p_account_id: sellerAccountId,
+      })
+      if (error) throw error
+      return ((data as Parameters<typeof mapRetentionOverview>[0][] | null) ?? []).map(mapRetentionOverview)
+    },
+  })
+}
+
 export interface CreatePaymentInput {
   kind: PaymentKind
   shopIds: string[]
@@ -220,6 +285,7 @@ export interface CreatePaymentInput {
   phoneNumber: string
   bundleId: string | null
   bundleCapacity: number | null
+  retentionSelections?: RetentionSelection[]
 }
 
 export function useCreateSubscriptionPayment() {
@@ -233,6 +299,13 @@ export function useCreateSubscriptionPayment() {
         p_phone_number: input.phoneNumber,
         p_bundle_id: input.bundleId,
         p_bundle_capacity: input.bundleCapacity,
+        p_retention_selections:
+          input.retentionSelections && input.retentionSelections.length > 0
+            ? input.retentionSelections.map((selection) => ({
+                shop_id: selection.shopId,
+                months: selection.months,
+              }))
+            : null,
       })
       if (error) throw error
       const row = ((data as Array<{ attempt_id: string }> | null) ?? [])[0]

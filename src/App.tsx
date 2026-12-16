@@ -46,6 +46,7 @@ const SellerOrderDetailPage = lazy(() => import('./features/orders/SellerOrderDe
 const TrackingPage = lazy(() => import('./features/tracking/TrackingPage').then((m) => ({ default: m.TrackingPage })))
 const BillingPage = lazy(() => import('./features/subscriptions/BillingPage').then((m) => ({ default: m.BillingPage })))
 const SalesPage = lazy(() => import('./features/subscriptions/SalesPage').then((m) => ({ default: m.SalesPage })))
+const NotificationsPage = lazy(() => import('./features/subscriptions/NotificationsPage').then((m) => ({ default: m.NotificationsPage })))
 
 export default function App() {
   const { status } = useAuth()
@@ -111,6 +112,7 @@ export default function App() {
             <Route path="/workspace/account" element={<AccountPage />} />
             <Route path="/workspace/billing" element={<BillingPage />} />
             <Route path="/workspace/sales" element={<SalesPage />} />
+        <Route path="/workspace/notifications" element={<NotificationsPage />} />
             <Route path="/workspace/moderation" element={<ModerationPage />} />
           </Route>
         </Route>

@@ -1,43 +1,32 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CreditCard, Download, RefreshCw } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { CreditCard } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import { useToast } from '../../components/feedback/toast-context'
 import { formatKes } from '../products/money'
-import { useSellerAccounts, useSellerTrialStatus } from '../shops/useSellerAccounts'
+import { useSellerAccounts } from '../shops/useSellerAccounts'
 import {
-  BILLING_PERIODS,
   COVERAGE_STATE_LABELS,
-  discountPercentForPeriod,
+  countShopsAcceptingOrders,
   formatBillingDate,
-  type BillingPeriodMonths,
-  type PaymentKind,
+  nextRenewalInfo,
+  type PurchaseFlowMode,
 } from './billing'
+import { PurchaseFlow, type PurchasePreset } from './PurchaseFlow'
 import {
   useBillingShops,
-  useCreateSubscriptionPayment,
-  useInitiateStkPush,
-  useMarkNotificationRead,
-  usePaymentAttempt,
   usePaymentAttempts,
   useRemoveShopFromBundle,
   useScheduleBundleDowngrade,
-  useSellerNotifications,
   useSetBundleCancelAtPeriodEnd,
-  useSetShopCancelAtPeriodEnd,
   useSetRetentionCancelAtPeriodEnd,
-  useSnapshotDownloadUrl,
-  useSnapshotJobs,
+  useSetShopCancelAtPeriodEnd,
   useSubscriptionBundles,
-  useSubscriptionQuote,
 } from './useSubscriptions'
 
-type FlowMode = 'purchase' | 'renewal' | 'upgrade' | 'retention_purchase' | 'retention_renewal'
-
-const MODE_LABELS: Record<FlowMode, string> = {
+const MODE_LABELS: Record<string, string> = {
   purchase: 'New plan',
   renewal: 'Renew plan',
   upgrade: 'Add shops to a bundle',
@@ -49,6 +38,15 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
+function Scorecard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-white p-5 shadow-soft">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-ink">{value}</p>
+    </div>
+  )
+}
+
 export function BillingPage() {
   const toast = useToast()
   const { data: sellerAccounts = [] } = useSellerAccounts()
@@ -58,25 +56,11 @@ export function BillingPage() {
   const billingShops = useBillingShops(accountId)
   const bundles = useSubscriptionBundles(accountId)
   const attempts = usePaymentAttempts(accountId)
-  const notifications = useSellerNotifications(accountId)
-  const snapshots = useSnapshotJobs(accountId)
-  const trial = useSellerTrialStatus(accountId)
 
-  const [mode, setMode] = useState<FlowMode>('purchase')
-  const [selectedShopIds, setSelectedShopIds] = useState<string[]>([])
-  const [bundleId, setBundleId] = useState('')
-  const [months, setMonths] = useState<BillingPeriodMonths>(1)
-  const [phone, setPhone] = useState('')
-  const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null)
-  const [flowError, setFlowError] = useState<string | null>(null)
-  const [flowMessage, setFlowMessage] = useState<string | null>(null)
+  const [preset, setPreset] = useState<PurchasePreset | null>(null)
+  const [presetKey, setPresetKey] = useState(0)
   const [downgradeCapacities, setDowngradeCapacities] = useState<Record<string, number>>({})
 
-  const createPayment = useCreateSubscriptionPayment()
-  const initiateStkPush = useInitiateStkPush()
-  const activeAttempt = usePaymentAttempt(activeAttemptId)
-  const markRead = useMarkNotificationRead(accountId)
-  const downloadSnapshot = useSnapshotDownloadUrl()
   const setShopCancel = useSetShopCancelAtPeriodEnd()
   const setBundleCancel = useSetBundleCancelAtPeriodEnd()
   const scheduleDowngrade = useScheduleBundleDowngrade()
@@ -86,123 +70,8 @@ export function BillingPage() {
   const shops = billingShops.data ?? []
   const bundleList = bundles.data ?? []
 
-  const derivedBundleId = useMemo(() => {
-    if (bundleId) return bundleId
-    return bundleList.find((bundle) => bundle.status === 'active' || bundle.status === 'grace')?.id ?? ''
-  }, [bundleId, bundleList])
-
-  const quoteInput = useMemo(() => {
-    if (selectedShopIds.length === 0) return null
-    if (mode === 'purchase') {
-      return {
-        shopIds: selectedShopIds,
-        months,
-        bundleCapacity: selectedShopIds.length > 1 ? selectedShopIds.length : null,
-      }
-    }
-    if (mode === 'renewal' && derivedBundleId && shops.some((shop) => shop.bundleId === derivedBundleId)) {
-      return { shopIds: selectedShopIds, months, bundleCapacity: null }
-    }
-    if (mode === 'retention_purchase' || mode === 'retention_renewal') {
-      // Retention uses the same per-shop monthly price table.
-      return { shopIds: selectedShopIds, months, bundleCapacity: null }
-    }
-    return null
-  }, [mode, selectedShopIds, months, derivedBundleId, shops])
-
-  const quote = useSubscriptionQuote(mode === 'upgrade' ? null : quoteInput)
-
-  useEffect(() => {
-    const status = activeAttempt.data?.status
-    if (status === 'succeeded') {
-      toast.success('Payment confirmed. Your plan coverage has been updated.')
-      setActiveAttemptId(null)
-      setSelectedShopIds([])
-    } else if (status === 'failed' || status === 'abandoned') {
-      setFlowError('That payment was not completed. Your plan coverage has not changed — you can try again.')
-      setActiveAttemptId(null)
-    }
-    // toast is stable for this effect’s purpose
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAttempt.data?.status])
-
-  async function startPayment() {
-    setFlowError(null)
-    setFlowMessage(null)
-    if (!accountId) return
-    if (selectedShopIds.length === 0) {
-      setFlowError('Select at least one shop.')
-      return
-    }
-    const needsBundle = mode === 'renewal' || mode === 'upgrade'
-    const isBundleRenewal =
-      mode === 'renewal' && shops.some((shop) => shop.bundleId === derivedBundleId) && Boolean(derivedBundleId)
-    if ((mode === 'upgrade' || isBundleRenewal) && !derivedBundleId) {
-      setFlowError('Choose a bundle first.')
-      return
-    }
-    if (needsBundle && mode === 'renewal' && !isBundleRenewal && selectedShopIds.length > 1) {
-      setFlowError('Renew shops in a bundle together, or renew individual shops one at a time.')
-      return
-    }
-
-    try {
-      const attemptId = await createPayment.mutateAsync({
-        kind: mode as PaymentKind,
-        shopIds: selectedShopIds,
-        months,
-        phoneNumber: phone,
-        bundleId: mode === 'upgrade' || isBundleRenewal ? derivedBundleId : null,
-        bundleCapacity:
-          mode === 'purchase' && selectedShopIds.length > 1 ? selectedShopIds.length : null,
-      })
-      setActiveAttemptId(attemptId)
-      setFlowMessage('Payment prompt sent… check your phone for the M-Pesa STK Push.')
-      const result = await initiateStkPush.mutateAsync(attemptId)
-      if (result?.message) {
-        setFlowMessage(result.message)
-      }
-    } catch (error) {
-      setFlowError(errorMessage(error, 'Could not start the payment.'))
-    }
-  }
-
-  function toggleShop(shopId: string) {
-    setSelectedShopIds((current) =>
-      current.includes(shopId) ? current.filter((id) => id !== shopId) : [...current, shopId],
-    )
-  }
-
-  async function runAction(action: () => Promise<unknown>, success: string) {
-    try {
-      await action()
-      toast.success(success)
-    } catch (error) {
-      toast.error(errorMessage(error, 'That change could not be saved.'))
-    }
-  }
-
-  async function download(jobId: string) {
-    try {
-      const result = await downloadSnapshot.mutateAsync(jobId)
-      if (result?.url) {
-        window.open(result.url, '_blank', 'noopener,noreferrer')
-      } else {
-        toast.error('A download link could not be created.')
-      }
-    } catch (error) {
-      toast.error(errorMessage(error, 'A download link could not be created.'))
-    }
-  }
-
-  const coveredCount = shops.filter((shop) =>
-    ['trial', 'active', 'grace'].includes(shop.coverageState),
-  ).length
-  const nextRenewal = shops
-    .map((shop) => shop.coverageEnd)
-    .filter((value): value is string => Boolean(value))
-    .sort()[0] ?? null
-  const unread = (notifications.data ?? []).filter((item) => !item.isRead).length
+  const accepting = countShopsAcceptingOrders(shops)
+  const renewal = nextRenewalInfo(shops)
 
   const bundleGroups = useMemo(() => {
     const groups = new Map<string, typeof shops>()
@@ -217,10 +86,27 @@ export function BillingPage() {
 
   const individualShops = shops.filter((shop) => !shop.bundleId)
 
+  async function runAction(action: () => Promise<unknown>, success: string) {
+    try {
+      await action()
+      toast.success(success)
+    } catch (error) {
+      toast.error(errorMessage(error, 'That change could not be saved.'))
+    }
+  }
+
+  function openFlow(next: PurchasePreset) {
+    setPreset(next)
+    setPresetKey((current) => current + 1)
+    requestAnimationFrame(() => {
+      document.getElementById('buy-or-renew')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
   if (!account && !billingShops.isLoading) {
     return (
       <div className="max-w-3xl">
-        <PageHeader title="Billing" description="Plans, payments and sales records for your shops." />
+        <PageHeader title="Billing" description="Shop plans, payments and subscriptions for your shops." />
         <EmptyState title="No seller account yet" description="Create your seller account to manage billing." />
       </div>
     )
@@ -230,15 +116,7 @@ export function BillingPage() {
     <div className="max-w-5xl">
       <PageHeader
         title="Billing"
-        description="Shop plans are KES 250 per shop per month, paid by M-Pesa. Longer periods save 15% (6 months) or 25% (12 months). Your first published shop also has a one-time free trial."
-        actions={
-          <Link
-            to="/workspace/sales"
-            className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-          >
-            View sales records
-          </Link>
-        }
+        description="Shop plans are KES 250 per shop per month, paid by M-Pesa. Longer periods save 15% (6 months) or 25% (12 months)."
       />
 
       {billingShops.isError ? (
@@ -249,66 +127,23 @@ export function BillingPage() {
         />
       ) : null}
 
-      {/* Overview */}
-      <section aria-label="Plan overview" className="mb-6 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-line bg-white p-5 shadow-soft">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Shops accepting orders</p>
-          <p className="mt-2 text-2xl font-semibold text-ink">
-            {billingShops.isLoading ? '…' : `${coveredCount} of ${shops.length}`}
-          </p>
-          <p className="mt-1 text-sm text-muted">Covered by trial or a paid plan right now.</p>
-        </div>
-        <div className="rounded-2xl border border-line bg-white p-5 shadow-soft">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Next renewal</p>
-          <p className="mt-2 text-2xl font-semibold text-ink">{formatBillingDate(nextRenewal)}</p>
-          <p className="mt-1 text-sm text-muted">Earliest current plan end date.</p>
-        </div>
-        <div className="rounded-2xl border border-line bg-white p-5 shadow-soft">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Free trial</p>
-          <p className="mt-2 text-2xl font-semibold text-ink">
-            {trial.data?.status === 'active'
-              ? `${trial.data.daysRemaining ?? 0} days left`
-              : trial.data?.status === 'expired'
-                ? 'Ended'
-                : 'Not started'}
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            28 days for your first published shop, starting at publication.
-          </p>
-        </div>
-      </section>
-
-      {/* Notifications */}
-      <section aria-label="Notifications" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
-        <h2 className="text-base font-semibold text-ink">
-          Notifications{unread > 0 ? ` (${unread} unread)` : ''}
-        </h2>
-        {(notifications.data ?? []).length === 0 ? (
-          <p className="mt-2 text-sm text-muted">No notifications yet. Payment and plan updates will appear here.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-line">
-            {(notifications.data ?? []).map((item) => (
-              <li key={item.id} className="flex items-start justify-between gap-4 py-3">
-                <div className="min-w-0">
-                  <p className={`text-sm font-semibold ${item.isRead ? 'text-muted' : 'text-ink'}`}>
-                    {item.title}
-                    {!item.isRead ? <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-dark">NEW</span> : null}
-                  </p>
-                  <p className="mt-0.5 text-sm leading-6 text-muted">{item.body}</p>
-                  <p className="mt-1 text-xs text-muted">{formatBillingDate(item.createdAt)}</p>
-                </div>
-                {!item.isRead ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => void runAction(() => markRead.mutateAsync(item.id), 'Marked as read.')}
-                  >
-                    Mark read
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
+      {/* Scorecards */}
+      <section aria-label="Billing overview" className="mb-6 grid gap-4 sm:grid-cols-3">
+        <Scorecard
+          label="Shops accepting orders"
+          value={billingShops.isLoading ? '…' : `${accepting} out of ${shops.length}`}
+        />
+        <Scorecard
+          label="Next renewal"
+          value={
+            billingShops.isLoading
+              ? '…'
+              : renewal
+                ? `${renewal.days} ${renewal.days === 1 ? 'day' : 'days'}`
+                : 'No upcoming renewal'
+          }
+        />
+        <Scorecard label="Billing cycle" value="1st day of every month" />
       </section>
 
       {/* Bundles */}
@@ -334,6 +169,28 @@ export function BillingPage() {
                     ? `Runs until ${formatBillingDate(bundle.periodEnd)}${bundle.scheduledCapacity ? ` · capacity drops to ${bundle.scheduledCapacity} at period end` : ''}`
                     : 'Bundle details unavailable.'}
                 </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      openFlow({
+                        mode: 'renewal' as PurchaseFlowMode,
+                        shopIds: members.map((member) => member.shopId),
+                        bundleId: bundleIdValue,
+                      })
+                    }
+                  >
+                    Renew bundle
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      openFlow({ mode: 'upgrade' as PurchaseFlowMode, shopIds: [], bundleId: bundleIdValue })
+                    }
+                  >
+                    Add shops to bundle
+                  </Button>
+                </div>
               </div>
               <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-dark">
                 {bundle ? bundle.status.toUpperCase() : 'BUNDLE'}
@@ -418,12 +275,12 @@ export function BillingPage() {
         )
       })}
 
-      {/* Individual shops */}
-      <section aria-label="Shop plans" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
-        <h2 className="text-base font-semibold text-ink">Shop plans</h2>
+      {/* Your subscriptions */}
+      <section aria-label="Your subscriptions" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
+        <h2 className="text-base font-semibold text-ink">Your subscriptions</h2>
         {billingShops.isLoading ? (
           <p className="mt-3 text-sm text-muted">Loading your shops…</p>
-        ) : individualShops.length === 0 && bundleGroups.length === 0 ? (
+        ) : shops.length === 0 ? (
           <p className="mt-3 text-sm text-muted">No shops yet. Create a shop, then add a plan here when you publish it.</p>
         ) : (
           <ul className="mt-4 divide-y divide-line">
@@ -444,10 +301,16 @@ export function BillingPage() {
                   {(shop.coverageState === 'active' || shop.coverageState === 'grace' || shop.coverageState === 'expired' || shop.coverageState === 'none') ? (
                     <Button
                       variant="secondary"
-                      onClick={() => {
-                        setMode(shop.coverageState === 'none' || shop.coverageState === 'expired' ? 'purchase' : 'renewal')
-                        setSelectedShopIds([shop.shopId])
-                      }}
+                      onClick={() =>
+                        openFlow({
+                          mode:
+                            shop.coverageState === 'none' || shop.coverageState === 'expired'
+                              ? 'purchase'
+                              : 'renewal',
+                          shopIds: [shop.shopId],
+                          bundleId: null,
+                        })
+                      }
                     >
                       {shop.coverageState === 'expired' || shop.coverageState === 'none' ? 'Add plan' : 'Renew'}
                     </Button>
@@ -492,157 +355,22 @@ export function BillingPage() {
         )}
       </section>
 
-      {/* Purchase flow */}
-      <section aria-label="Buy or renew a plan" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
+      {/* Purchase / renewal flow */}
+      <section
+        id="buy-or-renew"
+        aria-label="Buy or renew a plan"
+        className="mb-6 scroll-mt-24 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6"
+      >
         <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
           <CreditCard size={18} aria-hidden="true" /> Buy or renew with M-Pesa
         </h2>
-        <p className="mt-1 text-sm leading-6 text-muted">
-          You will get an M-Pesa STK Push prompt on the phone below. Coverage starts only after M-Pesa
-          confirms the payment — entering your PIN alone does not activate a plan.
-        </p>
-
-        <div className="mt-4 grid gap-5 md:grid-cols-2">
-          <div>
-            <p className="text-sm font-semibold text-ink">What do you need?</p>
-            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Payment type">
-              {(Object.keys(MODE_LABELS) as FlowMode[]).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === value}
-                  onClick={() => setMode(value)}
-                  className={`min-h-11 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                    mode === value ? 'bg-brand text-white' : 'border border-line bg-white text-ink hover:bg-canvas'
-                  }`}
-                >
-                  {MODE_LABELS[value]}
-                </button>
-              ))}
-            </div>
-
-            {(mode === 'renewal' || mode === 'upgrade') ? (
-              <label className="mt-4 block text-sm text-muted">
-                Bundle
-                <select
-                  aria-label="Bundle"
-                  className="mt-1.5 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink"
-                  value={derivedBundleId}
-                  onChange={(event) => setBundleId(event.target.value)}
-                >
-                  <option value="">No bundle (individual shops)</option>
-                  {bundleList.map((bundle) => (
-                    <option key={bundle.id} value={bundle.id}>
-                      Bundle · {bundle.capacity} shops · ends {formatBillingDate(bundle.periodEnd)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-
-            <p className="mt-4 text-sm font-semibold text-ink">Shops</p>
-            <div className="mt-2 space-y-2">
-              {shops.map((shop) => (
-                <label key={shop.shopId} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 text-sm text-ink hover:bg-canvas">
-                  <input
-                    type="checkbox"
-                    checked={selectedShopIds.includes(shop.shopId)}
-                    onChange={() => toggleShop(shop.shopId)}
-                    className="h-5 w-5 shrink-0 accent-[#0f7a4d]"
-                  />
-                  <span className="min-w-0 flex-1 truncate">
-                    {shop.shopName}
-                    <span className="text-muted"> · {COVERAGE_STATE_LABELS[shop.coverageState]}</span>
-                  </span>
-                </label>
-              ))}
-              {shops.length === 0 ? <p className="text-sm text-muted">No shops found.</p> : null}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-sm font-semibold text-ink">Billing period</p>
-            <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Billing period">
-              {BILLING_PERIODS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={months === value}
-                  onClick={() => setMonths(value)}
-                  className={`min-h-11 rounded-xl px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                    months === value ? 'bg-brand text-white' : 'border border-line bg-white text-ink hover:bg-canvas'
-                  }`}
-                >
-                  {value} {value === 1 ? 'month' : 'months'}
-                  <span className="block text-xs font-medium opacity-80">
-                    {discountPercentForPeriod(value) > 0 ? `Save ${discountPercentForPeriod(value)}%` : 'Standard price'}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <label className="mt-4 block text-sm font-semibold text-ink">
-              M-Pesa phone number
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="0712 345 678"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-base text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              />
-            </label>
-
-            <div className="mt-4 rounded-xl bg-canvas px-4 py-3 text-sm text-muted" role="status">
-              {mode === 'upgrade' ? (
-                <span>Adding shops to a bundle is charged pro-rata for the rest of the bundle period. The exact amount is confirmed when the payment prompt is created.</span>
-              ) : quote.isLoading ? (
-                <span>Calculating the exact total…</span>
-              ) : quote.data ? (
-                <span>
-                  {quote.data.shopCount} shop{quote.data.shopCount === 1 ? '' : 's'} × {months} {months === 1 ? 'month' : 'months'}
-                  {quote.data.discountMinor > 0
-                    ? ` · ${formatKes(quote.data.baseMinor)} less ${quote.data.discountPercent}% (${formatKes(quote.data.discountMinor)})`
-                    : ''}
-                  {' · Total '}
-                  <strong className="text-ink">{formatKes(quote.data.totalMinor)}</strong>
-                </span>
-              ) : (
-                <span>Select shops to see the exact total. Prices never change after the prompt is sent.</span>
-              )}
-              {quote.isError ? <span className="mt-1 block text-red-700">The total could not be calculated for this selection.</span> : null}
-            </div>
-
-            {flowMessage ? <p role="status" className="mt-3 text-sm font-medium text-green-700">{flowMessage}</p> : null}
-            {flowError ? <p role="alert" className="mt-3 text-sm font-medium text-red-700">{flowError}</p> : null}
-            {activeAttempt.data ? (
-              <p role="status" className="mt-2 text-sm text-muted">
-                Payment status: <strong className="text-ink">{activeAttempt.data.status}</strong>
-                {activeAttempt.data.status === 'initiated' ? ' — waiting for M-Pesa confirmation…' : ''}
-              </p>
-            ) : null}
-
-            <div className="mt-4">
-              <Button
-                isPending={createPayment.isPending || initiateStkPush.isPending}
-                pendingLabel="Sending prompt…"
-                onClick={() => void startPayment()}
-                disabledReason={selectedShopIds.length === 0 ? 'Select at least one shop first.' : undefined}
-                disabled={selectedShopIds.length === 0 || Boolean(activeAttemptId)}
-              >
-                <CreditCard size={17} aria-hidden="true" className="mr-2" />
-                Pay with M-Pesa
-              </Button>
-              {activeAttemptId ? (
-                <Button variant="tertiary" className="ml-2" onClick={() => void activeAttempt.refetch()}>
-                  <RefreshCw size={16} aria-hidden="true" className="mr-2" /> Check status
-                </Button>
-              ) : null}
-            </div>
-          </div>
+        <div className="mt-4">
+          <PurchaseFlow
+            key={`${presetKey}:${preset?.mode ?? 'purchase'}`}
+            shops={shops}
+            bundles={bundleList}
+            preset={preset}
+          />
         </div>
       </section>
 
@@ -662,38 +390,6 @@ export function BillingPage() {
                 <span className="rounded-full bg-canvas px-2.5 py-1 text-xs font-bold text-ink">{attempt.status.toUpperCase()}</span>
               </li>
             ))}
-          </ul>
-        )}
-      </section>
-
-      {/* Snapshots */}
-      <section aria-label="Sales snapshots" className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
-        <h2 className="text-base font-semibold text-ink">Sales snapshots</h2>
-        <p className="mt-1 text-sm leading-6 text-muted">
-          Monthly snapshots are kept for your records. Shops with extended retention get weekly snapshots,
-          and detailed orders are only removed after a snapshot has been generated and delivered.
-        </p>
-        {(snapshots.data ?? []).length === 0 ? (
-          <p className="mt-3 text-sm text-muted">No snapshots yet.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-line">
-            {(snapshots.data ?? []).map((job) => {
-              const shop = shops.find((candidate) => candidate.shopId === job.shopId)
-              return (
-                <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <span className="text-ink">
-                    {job.frequency} · {formatBillingDate(job.periodStart)} – {formatBillingDate(job.periodEnd)}
-                    {shop ? <span className="text-muted"> · {shop.shopName}</span> : null}
-                    <span className="ml-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-bold text-muted">{job.status.toUpperCase()}</span>
-                  </span>
-                  {job.hasArtifact ? (
-                    <Button variant="secondary" isPending={downloadSnapshot.isPending} onClick={() => void download(job.id)}>
-                      <Download size={16} aria-hidden="true" className="mr-2" /> Download
-                    </Button>
-                  ) : null}
-                </li>
-              )
-            })}
           </ul>
         )}
       </section>

@@ -3,11 +3,14 @@
 // Actions:
 //   { "action": "generate" }      Cron/service authorized. Creates due jobs,
 //                                 builds one CSV artifact per job in the
-//                                 private `sales-exports` bucket, records the
-//                                 artifact, attempts email delivery (one
-//                                 recorded attempt per run; purge requires
-//                                 delivery or two attempts), then runs the
-//                                 guarded purge pass.
+//                                 private `sales-exports` bucket (periods with
+//                                 no eligible orders are skipped — no empty
+//                                 artifact is generated), records the artifact,
+//                                 notifies the seller in-app, attempts email
+//                                 delivery (with one retry on a later pass),
+//                                 then runs the guarded purge pass. Once a
+//                                 valid artifact is safely stored, purge is
+//                                 not blocked by email/download failures.
 //   { "action": "download-url" }  Authenticated seller. Returns a 60-second
 //                                 signed URL for their own snapshot artifact.
 import { handleOptions, isCronAuthorized, jsonResponse, serviceClient, userClient } from '../_shared/http.ts'
@@ -81,7 +84,7 @@ async function sendDeliveryEmail(to: string, job: SnapshotJob): Promise<boolean>
         'A sales snapshot for your records has been generated.',
         `Period: ${job.period_start} to ${job.period_end}`,
         '',
-        'Sign in to Tokologue Billing (Sales snapshots) to download it.',
+        'Sign in to Tokologue Sales records to download it.',
       ].join('\n'),
     }),
   })
@@ -151,6 +154,7 @@ async function generateSnapshots(request: Request): Promise<Response> {
 
   let generated = 0
   let failed = 0
+  let skipped = 0
 
   for (const job of jobs ?? []) {
     try {
@@ -164,6 +168,16 @@ async function generateSnapshots(request: Request): Promise<Response> {
       const shopName = (shop?.name as string | undefined) ?? ''
 
       const orders = await fetchOrders(supabase, job)
+
+      // No eligible records: never generate an empty CSV and never purge.
+      if (orders.length === 0) {
+        await supabase.from('snapshot_jobs')
+          .update({ status: 'skipped_no_records', error_message: null })
+          .eq('id', job.id)
+        skipped++
+        continue
+      }
+
       const itemsByOrder = await fetchItems(supabase, orders.map((order) => order.id))
 
       const lines: string[] = [CSV_HEADER]
@@ -236,12 +250,41 @@ async function generateSnapshots(request: Request): Promise<Response> {
     }
   }
 
+  // One email retry for artifacts whose first delivery attempt failed and
+  // which have not been delivered yet. The artifact already sits safely in
+  // the seller workspace with an in-app notification, so purge proceeds
+  // regardless of the outcome.
+  let retried = 0
+  const { data: retryJobs } = await supabase
+    .from('snapshot_jobs')
+    .select('id, seller_account_id, shop_id, frequency, period_start, period_end, status, artifact_storage_path')
+    .eq('status', 'generated')
+    .not('artifact_storage_path', 'is', null)
+    .lt('delivery_attempts', 2)
+    .is('delivered_at', null)
+    .order('period_start', { ascending: true })
+    .limit(20)
+    .returns<SnapshotJob[]>()
+  for (const job of retryJobs ?? []) {
+    const email = await ownerEmail(supabase, job.seller_account_id)
+    const emailConfigured = Boolean(Deno.env.get('RESEND_API_KEY')) && Boolean(Deno.env.get('RESEND_FROM'))
+    if (emailConfigured && email) {
+      const sent = await sendDeliveryEmail(email, job).catch(() => false)
+      await supabase.rpc('record_snapshot_delivery_attempt', {
+        p_job_id: job.id,
+        p_success: sent,
+        p_error_message: sent ? null : 'Email delivery failed.',
+      })
+    }
+    retried++
+  }
+
   const { data: purge } = await supabase.rpc('purge_eligible_records').then(
     (result) => ({ data: result.data }),
     () => ({ data: null }),
   )
 
-  return jsonResponse({ generated, failed, purge })
+  return jsonResponse({ generated, failed, skipped, retried, purge })
 }
 
 async function downloadUrl(request: Request, jobId: string): Promise<Response> {

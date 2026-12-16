@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Download } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
@@ -15,7 +14,7 @@ import {
   useSalesLedger,
   useSalesSummary,
 } from './useSales'
-import { useBillingShops } from './useSubscriptions'
+import { useBillingShops, useRetentionOverview, useSnapshotDownloadUrl, useSnapshotJobs } from './useSubscriptions'
 
 const STATUS_OPTIONS = [
   '',
@@ -58,6 +57,24 @@ export function SalesPage() {
   const summary = useSalesSummary(accountId, filters)
   const ledger = useSalesLedger(accountId, filters, offset, PAGE_SIZE)
   const exportCsv = useExportSalesCsv()
+  const retentionOverview = useRetentionOverview(accountId)
+  const snapshotJobs = useSnapshotJobs(accountId)
+  const downloadSnapshot = useSnapshotDownloadUrl()
+
+  async function downloadSnapshotFile(jobId: string) {
+    try {
+      const result = await downloadSnapshot.mutateAsync(jobId)
+      if (result?.url) {
+        window.open(result.url, '_blank', 'noopener,noreferrer')
+      } else {
+        toast.error('A download link could not be created.')
+      }
+    } catch {
+      toast.error('A download link could not be created.')
+    }
+  }
+
+  const retentionRows = retentionOverview.data ?? []
 
   const summaryRows = summary.data ?? []
   const totals = useMemo(
@@ -230,12 +247,108 @@ export function SalesPage() {
         )}
       </section>
 
+      <section aria-label="Order-record cleaning" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
+        <h2 className="text-base font-semibold text-ink">Order-record cleaning</h2>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          Detailed order records are snapshotted and cleaned on the monthly cycle (1st day of every month).
+          Standard monthly cleaning is free. Keeping a shop&rsquo;s records longer costs KES 50 per shop for
+          each additional month, on top of the shop subscription. Configure durations in Billing when you
+          buy or renew a plan.
+        </p>
+
+        {retentionOverview.isError ? (
+          <p role="alert" className="mt-3 text-sm font-medium text-red-700">
+            The cleaning schedule could not be loaded.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => void retentionOverview.refetch()}>
+              Try again
+            </button>
+          </p>
+        ) : retentionOverview.isLoading ? (
+          <p className="mt-3 text-sm text-muted">Loading cleaning schedule…</p>
+        ) : retentionRows.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">No shops yet.</p>
+        ) : (
+          <>
+            <div className="mt-3 hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                    <th scope="col" className="py-2 pr-4 font-semibold">Due date</th>
+                    <th scope="col" className="py-2 pr-4 font-semibold">Shop name</th>
+                    <th scope="col" className="py-2 pr-4 font-semibold">Extended plan duration</th>
+                    <th scope="col" className="py-2 pr-4 font-semibold">Payment status</th>
+                    <th scope="col" className="py-2 font-semibold">Amount due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {retentionRows.map((row) => (
+                    <tr key={row.shopId} className="border-b border-line/70 last:border-0">
+                      <td className="whitespace-nowrap py-2.5 pr-4 text-muted">{formatBillingDate(row.dueDate)}</td>
+                      <td className="py-2.5 pr-4 font-medium text-ink">{row.shopName}</td>
+                      <td className="py-2.5 pr-4 text-muted">
+                        {row.durationMonths === 1 ? 'Monthly' : `${row.durationMonths} months`}
+                      </td>
+                      <td className="py-2.5 pr-4 text-muted">{row.paymentStatus}</td>
+                      <td className="whitespace-nowrap py-2.5 font-medium text-ink">{formatKes(row.amountDueMinor)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="mt-3 divide-y divide-line md:hidden">
+              {retentionRows.map((row) => (
+                <li key={row.shopId} className="py-3 text-sm">
+                  <p className="font-semibold text-ink">{row.shopName}</p>
+                  <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-muted">
+                    <dt className="text-xs uppercase tracking-wide">Due date</dt>
+                    <dd>{formatBillingDate(row.dueDate)}</dd>
+                    <dt className="text-xs uppercase tracking-wide">Duration</dt>
+                    <dd>{row.durationMonths === 1 ? 'Monthly' : `${row.durationMonths} months`}</dd>
+                    <dt className="text-xs uppercase tracking-wide">Payment status</dt>
+                    <dd>{row.paymentStatus}</dd>
+                    <dt className="text-xs uppercase tracking-wide">Amount due</dt>
+                    <dd className="font-medium text-ink">{formatKes(row.amountDueMinor)}</dd>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <h3 className="mt-6 text-sm font-semibold text-ink">Snapshot files</h3>
+        <p className="mt-0.5 text-sm text-muted">
+          Monthly snapshots of your order records. Shops with extended retention get weekly snapshots.
+        </p>
+        {(snapshotJobs.data ?? []).length === 0 ? (
+          <p className="mt-2 text-sm text-muted">No snapshots yet.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line">
+            {(snapshotJobs.data ?? []).map((job) => {
+              const shop = (shops.data ?? []).find((candidate) => candidate.shopId === job.shopId)
+              return (
+                <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                  <span className="text-ink">
+                    {job.frequency} · {formatBillingDate(job.periodStart)} – {formatBillingDate(job.periodEnd)}
+                    {shop ? <span className="text-muted"> · {shop.shopName}</span> : null}
+                    <span className="ml-2 rounded-full bg-canvas px-2 py-0.5 text-xs font-bold text-muted">
+                      {job.status.toUpperCase()}
+                    </span>
+                  </span>
+                  {job.hasArtifact ? (
+                    <Button variant="secondary" isPending={downloadSnapshot.isPending} onClick={() => void downloadSnapshotFile(job.id)}>
+                      <Download size={16} aria-hidden="true" className="mr-2" /> Download
+                    </Button>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
       <section aria-label="Order ledger" className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-ink">Order ledger</h2>
-          <Link to="/workspace/billing" className="text-sm font-semibold text-brand-dark hover:underline">
-            Sales snapshots are in Billing
-          </Link>
         </div>
 
         {ledger.isError ? (

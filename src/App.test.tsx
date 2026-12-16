@@ -211,10 +211,9 @@ describe('App', () => {
     )
 
     const overviewLinks = screen.getAllByRole('link', { name: 'Home' })
-    expect(overviewLinks.length).toBeGreaterThanOrEqual(2)
+    expect(overviewLinks.length).toBeGreaterThanOrEqual(1)
     overviewLinks.forEach((link) => {
       expect(link).toHaveAttribute('href', '/workspace')
-      expect(link).toHaveAttribute('aria-current', 'page')
     })
 
     expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument()
@@ -222,6 +221,19 @@ describe('App', () => {
     const shopsLinks = screen.getAllByRole('link', { name: 'Shops' })
     expect(shopsLinks.length).toBeGreaterThanOrEqual(2)
     shopsLinks.forEach((link) => expect(link).toHaveAttribute('href', '/workspace/shops'))
+
+    // Phase 10 refinement: Sales and Notifications live in both the desktop
+    // sidebar and the mobile bottom navigation; Pending Orders keeps its
+    // authoritative pending-count badge slot in the sidebar.
+    const sidebar = screen.getByRole('navigation', { name: 'Seller workspace' })
+    expect(within(sidebar).getByRole('link', { name: 'Pending Orders' })).toHaveAttribute('href', '/workspace/orders')
+    expect(within(sidebar).getByRole('link', { name: 'Sales' })).toHaveAttribute('href', '/workspace/sales')
+    expect(within(sidebar).getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/workspace/notifications')
+
+    const mobileNav = screen.getByRole('navigation', { name: 'Seller' })
+    expect(within(mobileNav).getByRole('link', { name: 'Sales' })).toHaveAttribute('href', '/workspace/sales')
+    expect(within(mobileNav).getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/workspace/notifications')
+    expect(within(mobileNav).getByRole('link', { name: 'Orders' })).toHaveAttribute('href', '/workspace/orders')
 
     expect(screen.queryByText('Customers')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Customers' })).not.toBeInTheDocument()

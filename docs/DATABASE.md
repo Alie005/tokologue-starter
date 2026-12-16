@@ -190,6 +190,19 @@ upgrades/additions are prorated inside `create_subscription_payment`
 (advisory-locked, idempotent attempt creation); downgrades take effect at
 period end.
 
+**Phase 10 refinement (`202612160001`–`202612160003`):** retention pricing is
+`(months − 1) × 5000` minor units per shop (`retention_months_charge_minor`;
+1 month free, durations 1–12); retention selections are carried in the
+payment attempt `intended.retention` and applied by `apply_verified_payment`
+only after verified payment; `quote_purchase` returns the combined
+breakdown; `get_retention_overview` lists per-shop cleaning duration/status/
+amount with due date = 1st of next month. `seller_notifications` gained
+`shop_id`, `order_id`, and `resolved_at`; order/issue triggers enqueue and
+resolve actionable notifications from authoritative order state, and
+`get_seller_notification_feed` derives billing-alert resolution from live
+coverage. Snapshot jobs gained the terminal `skipped_no_records` status for
+empty periods.
+
 Coverage is server-enforced by `public.shop_is_covered(uuid)` /
 `shop_coverage_state(uuid)`: a publication guard trigger blocks publishing an
 uncovered shop (only the database owner role bypasses), and the regenerated
@@ -205,9 +218,11 @@ a deduped provider event and then verifies status through the STK Query API
 `tokologue-subscription-lifecycle` (every 15 minutes) and
 `tokologue-records-housekeeping` (daily 00:05) drive lifecycle transitions,
 snapshot-job creation, and purging. Purge (`purge_eligible_records`) only
-deletes operational records after a snapshot artifact is recorded and
-delivered (or ≥2 delivery attempts), and never touches retention-entitled,
-in-flight, billing, or audit records. Record classes: (1)
+deletes operational records after a non-empty snapshot artifact is recorded
+in the seller workspace (email/download outcomes never block purge once the
+artifact is safely stored; empty periods record no artifact and never
+purge), and never touches retention-entitled, in-flight, billing, or audit
+records. Record classes: (1)
 operational — purged after snapshot; (2) billing/audit — indefinite;
 (3) monthly aggregates — retained. Standard shops get monthly snapshots;
 extended-retention shops weekly snapshots.

@@ -391,8 +391,9 @@ begin
   -- 5. Extended retention purchase + notifications
   -- =========================================================================
   perform pg_temp.sign_in_p10(v_user_a);
+  -- Phase 10 refinement repricing: 6 months retention = (6-1) x KES 50 = KES 250.
   select attempt_id, amount_minor into v_attempt, v_amount
-  from public.create_subscription_payment('retention_purchase', array[v_s1], 1, '0712345678', null, null);
+  from public.create_subscription_payment('retention_purchase', array[v_s1], 6, '0712345678', null, null);
   if v_amount <> 25000 then raise exception 'Retention amount must be 25000, got %.', v_amount; end if;
   perform pg_temp.sign_out_p10();
 
@@ -472,12 +473,12 @@ begin
   v_job := gen_random_uuid();
   insert into public.snapshot_jobs (
     id, seller_account_id, shop_id, frequency, period_start, period_end,
-    status, artifact_storage_path, delivery_attempts
+    status, artifact_storage_path, artifact_bytes, delivery_attempts
   ) values (
     v_job, v_account_a, v_s3, 'manual',
     pg_catalog.date_trunc('day', pg_catalog.now() - interval '41 days'),
     pg_catalog.date_trunc('day', pg_catalog.now() - interval '39 days'),
-    'generated', 'phase10-test.csv', 2
+    'generated', 'phase10-test.csv', 500, 2
   );
 
   perform public.refresh_monthly_sales_aggregates(

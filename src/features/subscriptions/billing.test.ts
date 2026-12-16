@@ -3,11 +3,17 @@ import {
   bundleTierForCount,
   bundleTierLabel,
   countShopsAcceptingOrders,
+  estimateMonthlyBaseMinor,
+  filterShopsByName,
   nextRenewalInfo,
+  paginateList,
   purchaseConfigError,
   retentionChargeMinor,
   retentionSelectionsFromRecord,
   retentionTotalMinor,
+  shopMonthlyRateMinor,
+  shopStatusLabel,
+  unusedSlotsForCount,
   type BillingShop,
 } from './billing'
 
@@ -77,7 +83,7 @@ describe('bundleTierForCount', () => {
 })
 
 describe('countShopsAcceptingOrders', () => {
-  it('counts only published shops with trial/active/grace coverage', () => {
+  it('counts published and unlisted shops with trial/active/grace coverage', () => {
     const shops = [
       shop({ shopId: 'a', coverageState: 'active' }),
       shop({ shopId: 'b', coverageState: 'trial', isTrialShop: true }),
@@ -87,8 +93,76 @@ describe('countShopsAcceptingOrders', () => {
       shop({ shopId: 'f', shopStatus: 'draft', coverageState: 'active' }),
       shop({ shopId: 'g', shopStatus: 'temporarily_closed', coverageState: 'active' }),
       shop({ shopId: 'h', shopStatus: 'suspended', coverageState: 'active' }),
+      shop({ shopId: 'i', shopStatus: 'unlisted', coverageState: 'active' }),
+      shop({ shopId: 'j', shopStatus: 'unlisted', coverageState: 'expired' }),
     ]
-    expect(countShopsAcceptingOrders(shops)).toBe(3)
+    expect(countShopsAcceptingOrders(shops)).toBe(4)
+  })
+})
+
+describe('status-based pricing helpers', () => {
+  it('prices unlisted shops at KES 300 and everything else at KES 250', () => {
+    expect(shopMonthlyRateMinor('unlisted')).toBe(30000)
+    expect(shopMonthlyRateMinor('published')).toBe(25000)
+    expect(shopMonthlyRateMinor('draft')).toBe(25000)
+    expect(shopMonthlyRateMinor('temporarily_closed')).toBe(25000)
+  })
+
+  it('estimates bundle monthly base with unused slots at KES 250', () => {
+    const published = (id: string) => shop({ shopId: id, shopStatus: 'published' })
+    const unlisted = (id: string) => shop({ shopId: id, shopStatus: 'unlisted' })
+    expect(estimateMonthlyBaseMinor([published('a'), published('b'), published('c')])).toBe(125000)
+    expect(
+      estimateMonthlyBaseMinor([published('a'), published('b'), published('c'), unlisted('d')]),
+    ).toBe(130000)
+    expect(
+      estimateMonthlyBaseMinor([
+        published('a'),
+        published('b'),
+        published('c'),
+        published('d'),
+        published('e'),
+        unlisted('f'),
+      ]),
+    ).toBe(255000)
+    expect(estimateMonthlyBaseMinor([published('a')])).toBe(25000 + 4 * 25000)
+  })
+
+  it('computes unused slots per tier', () => {
+    expect(unusedSlotsForCount(1)).toBe(4)
+    expect(unusedSlotsForCount(3)).toBe(2)
+    expect(unusedSlotsForCount(5)).toBe(0)
+    expect(unusedSlotsForCount(6)).toBe(4)
+    expect(unusedSlotsForCount(501)).toBeNull()
+  })
+
+  it('labels shop statuses for display', () => {
+    expect(shopStatusLabel('published')).toBe('Published')
+    expect(shopStatusLabel('unlisted')).toBe('Unlisted')
+    expect(shopStatusLabel('temporarily_closed')).toBe('Temporarily closed')
+    expect(shopStatusLabel('suspended')).toBe('Suspended')
+  })
+})
+
+describe('shop dropdown helpers', () => {
+  it('filters shops by case-insensitive name substring', () => {
+    const shops = [
+      shop({ shopId: 'a', shopName: 'Alpha Electronics' }),
+      shop({ shopId: 'b', shopName: 'beta boutique' }),
+      shop({ shopId: 'c', shopName: 'Gamma Grocery' }),
+    ]
+    expect(filterShopsByName(shops, 'ALPHA').map((s) => s.shopId)).toEqual(['a'])
+    expect(filterShopsByName(shops, 'a').map((s) => s.shopId)).toEqual(['a', 'b', 'c'])
+    expect(filterShopsByName(shops, '').map((s) => s.shopId)).toEqual(['a', 'b', 'c'])
+    expect(filterShopsByName(shops, 'zzz')).toEqual([])
+  })
+
+  it('paginates five items per page and clamps the current page', () => {
+    const items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    expect(paginateList(items, 1, 5)).toEqual({ pageItems: [1, 2, 3, 4, 5], currentPage: 1, pageCount: 3 })
+    expect(paginateList(items, 3, 5)).toEqual({ pageItems: [11], currentPage: 3, pageCount: 3 })
+    expect(paginateList(items, 9, 5).currentPage).toBe(3)
+    expect(paginateList([], 1, 5)).toEqual({ pageItems: [], currentPage: 1, pageCount: 1 })
   })
 })
 
@@ -124,9 +198,10 @@ describe('purchaseConfigError', () => {
     expect(purchaseConfigError({ mode: 'purchase', arrangement: 'individual', shopIds: ['a'], bundleId: null, months: 1 })).toBeNull()
   })
 
-  it('requires an exact bundle tier selection', () => {
-    expect(purchaseConfigError({ mode: 'purchase', arrangement: 'bundle', shopIds: ['a', 'b', 'c'], bundleId: null, months: 1 })).toMatch(/exactly 5 shops/)
+  it('allows partial bundle tiers (unused slots are charged, not blocked)', () => {
+    expect(purchaseConfigError({ mode: 'purchase', arrangement: 'bundle', shopIds: ['a', 'b', 'c'], bundleId: null, months: 1 })).toBeNull()
     expect(purchaseConfigError({ mode: 'purchase', arrangement: 'bundle', shopIds: bundleShopIds, bundleId: null, months: 6 })).toBeNull()
+    expect(purchaseConfigError({ mode: 'purchase', arrangement: 'bundle', shopIds: [], bundleId: null, months: 1 })).toMatch(/at least one/)
   })
 
   it('requires exact bundle members for a bundle renewal', () => {

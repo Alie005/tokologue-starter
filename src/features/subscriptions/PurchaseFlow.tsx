@@ -6,7 +6,6 @@ import { useToast } from '../../components/feedback/toast-context'
 import { formatKes } from '../products/money'
 import {
   BILLING_PERIODS,
-  COVERAGE_STATE_LABELS,
   RETENTION_MAX_MONTHS,
   bundleTierForCount,
   bundleTierLabel,
@@ -20,6 +19,7 @@ import {
   type PurchaseFlowMode,
   type SubscriptionBundle,
 } from './billing'
+import { ShopSelectDropdown, type ShopEligibility } from './ShopSelectDropdown'
 import {
   useCreateSubscriptionPayment,
   useInitiateStkPush,
@@ -151,9 +151,59 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
   function toggleShop(shopId: string) {
     setShopIds((current) => {
       if (current.includes(shopId)) return current.filter((id) => id !== shopId)
-      if (mode === 'purchase' && arrangement === 'individual') return [shopId]
+      const singleSelect =
+        (mode === 'purchase' && arrangement === 'individual') ||
+        (mode === 'renewal' && !bundleId)
+      if (singleSelect) return [shopId]
       return [...current, shopId]
     })
+  }
+
+  function eligibilityFor(shop: BillingShop): ShopEligibility {
+    if (mode === 'purchase') {
+      if (
+        shop.coverageState === 'active' ||
+        shop.coverageState === 'grace' ||
+        shop.coverageState === 'pending'
+      ) {
+        return { eligible: false, reason: 'Already has a plan — renew it instead.' }
+      }
+      return { eligible: true }
+    }
+    if (mode === 'renewal') {
+      if (bundleId) {
+        return shop.bundleId === bundleId
+          ? { eligible: true }
+          : { eligible: false, reason: 'Not in this bundle.' }
+      }
+      if (shop.arrangement !== 'individual') {
+        return { eligible: false, reason: 'Not an individual subscription.' }
+      }
+      if (shop.coverageState !== 'active' && shop.coverageState !== 'grace') {
+        return { eligible: false, reason: 'No active individual plan to renew.' }
+      }
+      return { eligible: true }
+    }
+    if (!bundleId) return { eligible: false, reason: 'Choose a bundle first.' }
+    if (shop.bundleId) return { eligible: false, reason: 'Already in a bundle.' }
+    if (
+      shop.coverageState === 'active' ||
+      shop.coverageState === 'grace' ||
+      shop.coverageState === 'pending'
+    ) {
+      return { eligible: false, reason: 'Already has a plan.' }
+    }
+    return { eligible: true }
+  }
+
+  function selectAllEligible(eligibleIds: string[]) {
+    if (mode === 'upgrade') {
+      setShopIds((current) =>
+        Array.from(new Set([...current, ...eligibleIds])).slice(0, 500),
+      )
+      return
+    }
+    setShopIds(eligibleIds.slice(0, 500))
   }
 
   function changeArrangement(next: 'individual' | 'bundle') {
@@ -234,7 +284,8 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         >
           Bundle subscription
           <span className="block text-xs font-medium opacity-80">
-            Covers a group of selected shops, in tiers of 5 up to 500.
+            Covers a group of selected shops, in tiers of 5 up to 500. Unused
+            bundle slots are charged at KES 250 per month.
           </span>
         </button>
       </div>
@@ -272,27 +323,21 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
             ? 'Select the shops to add to the bundle.'
             : 'Select the shops this payment covers.'}
       </p>
-      <div className="mt-2 space-y-2">
-        {shops.map((shop) => (
-          <label
-            key={shop.shopId}
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 text-sm text-ink hover:bg-canvas"
-          >
-            <input
-              type="checkbox"
-              checked={shopIds.includes(shop.shopId)}
-              onChange={() => toggleShop(shop.shopId)}
-              aria-label={`Select ${shop.shopName}`}
-              className="h-5 w-5 shrink-0 accent-[#0f7a4d]"
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{shop.shopName}</span>
-              <span className="block text-xs text-muted">{COVERAGE_STATE_LABELS[shop.coverageState]}</span>
-            </span>
-          </label>
-        ))}
-        {shops.length === 0 ? <p className="text-sm text-muted">No shops found.</p> : null}
+      <div className="mt-2">
+        <ShopSelectDropdown
+          shops={shops}
+          selectedIds={shopIds}
+          onToggle={toggleShop}
+          onSelectAll={selectAllEligible}
+          onClear={() => setShopIds([])}
+          eligibilityFor={eligibilityFor}
+          allowSelectAll={
+            !((mode === 'purchase' && arrangement === 'individual') ||
+              (mode === 'renewal' && !bundleId))
+          }
+        />
       </div>
+      {shops.length === 0 ? <p className="mt-2 text-sm text-muted">No shops found.</p> : null}
     </div>
   )
 
@@ -308,7 +353,9 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
               {shopIds.length} of {tier} shops selected
               {shopIds.length === tier
                 ? '. These shops will be covered — please confirm they are the right ones.'
-                : ` — select ${tier - shopIds.length} more to complete this tier.`}
+                : ` — the ${tier - shopIds.length} unused ${
+                    tier - shopIds.length === 1 ? 'slot is' : 'slots are'
+                  } charged at KES 250 per month.`}
             </span>
           </>
         )}
@@ -421,6 +468,12 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
               <th scope="row" className="px-4 py-3 text-left font-medium text-muted">Shop subscription</th>
               <td className="px-4 py-3 text-right text-ink">
                 {quote.data ? formatKes(quote.data.baseMinor) : '…'}
+                {quote.data && quote.data.unusedSlots > 0 ? (
+                  <span className="block text-xs text-muted">
+                    includes {quote.data.unusedSlots} unused bundle{' '}
+                    {quote.data.unusedSlots === 1 ? 'slot' : 'slots'} at KES 250/month
+                  </span>
+                ) : null}
               </td>
             </tr>
             <tr className="border-b border-line">
@@ -537,6 +590,12 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
     : step === 'retention' ? retentionSection
     : previewSection
   const isLast = stepIndex === steps.length - 1
+  const stepError =
+    step === 'shops'
+      ? mode === 'upgrade' && !bundleId
+        ? 'Choose a bundle first.'
+        : configError
+      : null
 
   return (
     <div className="space-y-5">
@@ -549,18 +608,25 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         ) : null}
       </div>
       {stepContent}
-      {configError && !isLast ? <p className="text-sm text-red-700" role="alert">{configError}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        {stepIndex > 0 && !isLast ? (
-          <Button variant="secondary" onClick={() => setStepIndex((current) => Math.max(0, current - 1))}>Back</Button>
+        {stepIndex > 0 ? (
+          <Button variant="secondary" aria-label="Previous step" onClick={() => setStepIndex((current) => Math.max(0, current - 1))}>Previous</Button>
         ) : null}
         {step === 'retention' && !isLast ? (
           <Button variant="secondary" onClick={() => setStepIndex(steps.length - 1)}>Skip</Button>
         ) : null}
         {!isLast ? (
-          <Button onClick={() => setStepIndex((current) => Math.min(steps.length - 1, current + 1))}>Continue</Button>
+          <Button
+            aria-label="Next step"
+            onClick={() => setStepIndex((current) => Math.min(steps.length - 1, current + 1))}
+            disabled={Boolean(stepError)}
+            disabledReason={stepError ?? undefined}
+          >
+            Next
+          </Button>
         ) : null}
       </div>
+      {stepError && !isLast ? <p className="text-sm text-red-700" role="alert">{stepError}</p> : null}
     </div>
   )
 }

@@ -47,7 +47,7 @@ Both a central discovery directory and standalone shareable shop/catalogue links
 - Running shops are paid. Extended sales-record retention is a paid add-on.
 - Subscription expiry must not delete shops or existing orders. New order acceptance/placement behaviour must follow the subscription policy; existing order fulfilment and access must be preserved.
 
-**Phase 10 pricing (owner spec):** KES 250/shop/month; individual = 1 shop; bundles in multiples of 5 shops (capacity 5–500); term discounts 6 months −15%, 12 months −25%, no stacking; calendar-month periods; prorated mid-period additions/upgrades; downgrades effective at period end. Accounts whose trial already started under the earlier shared 30-day rule keep that grandfathered coverage until its original end (no retroactive lockout).
+**Phase 10 pricing (owner spec):** KES 250/shop/month for Published shops and KES 300/shop/month for Unlisted shops (rate determined server-side from the shop's actual status at quote/charge time; status changes reprice prospectively only and never alter verified historical payments); individual = 1 shop; bundles in tiers of 5 shops (capacity `ceil(selected/5) × 5`, 5–500) where unused tier slots are charged at KES 250/month — e.g. 3 Published shops = KES 1,250/month (Tier 1), 3 Published + 1 Unlisted = KES 1,300/month, 5 Published + 1 Unlisted = KES 2,550/month (Tier 2); term discounts 6 months −15%, 12 months −25%, no stacking; calendar-month periods; prorated mid-period additions/upgrades; downgrades effective at period end. Accounts whose trial already started under the earlier shared 30-day rule keep that grandfathered coverage until its original end (no retroactive lockout).
 
 ## 5. Products and inventory
 

@@ -183,7 +183,8 @@ dedupe key), PII-free `monthly_sales_aggregates`, and `snapshot_jobs`
 (unique account/shop/frequency/`period_start`). Sales-export CSV artifacts
 live in the private `sales-exports` storage bucket.
 
-Money is integer minor units (KES 250.00/shop/month = 25000), never
+Money is integer minor units (Published KES 250.00/shop/month = 25000;
+Unlisted KES 300.00/shop/month = 30000 via `shop_monthly_rate_minor`), never
 floating point. Periods are calendar months (`start + interval 'N months'`);
 term discounts are exact (6mo −15%, 12mo −25%, no stacking); mid-period
 upgrades/additions are prorated inside `create_subscription_payment`
@@ -202,6 +203,21 @@ resolve actionable notifications from authoritative order state, and
 `get_seller_notification_feed` derives billing-alert resolution from live
 coverage. Snapshot jobs gained the terminal `skipped_no_records` status for
 empty periods.
+
+**Phase 10 billing corrections (`202612170001`–`202612170003`):**
+`shop_monthly_rate_minor(shop_id)` returns 30000 for unlisted shops and 25000
+otherwise (server-side, from actual status). `quote_subscription` and
+`quote_purchase` also return `published_count`, `unlisted_count`,
+`unused_slots`, and `selected_monthly_minor`. Bundle pricing (purchase,
+renewal, upgrade) is: sum of selected shops' status rates + unused tier slots
+× 25000, × billing-period months, with the existing term discount; tier
+capacity is derived server-side as `ceil(selected/5) × 5` (max 500) and
+partial tiers are allowed (the client-passed capacity must still be a
+multiple of 5 in 5–500 and ≥ selected count). Upgrades charge the added shops'
+rates plus the new tier's unused slots, prorated for the remaining period.
+`get_billing_shops` gained `last_paid_at` (latest verified
+purchase/renewal/upgrade `succeeded_at` covering the shop) for the Billing
+page subscriptions table Date paid column.
 
 Coverage is server-enforced by `public.shop_is_covered(uuid)` /
 `shop_coverage_state(uuid)`: a publication guard trigger blocks publishing an

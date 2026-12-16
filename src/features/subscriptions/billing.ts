@@ -3,6 +3,7 @@
 // here mirror the server table for display only.
 
 export const SHOP_MONTHLY_PRICE_MINOR = 25000
+export const UNLISTED_SHOP_MONTHLY_PRICE_MINOR = 30000
 export const BILLING_PERIODS = [1, 6, 12] as const
 export type BillingPeriodMonths = (typeof BILLING_PERIODS)[number]
 
@@ -19,6 +20,23 @@ export type CoverageState =
   | 'pending'
   | 'expired'
   | 'none'
+
+export function shopMonthlyRateMinor(shopStatus: string): number {
+  return shopStatus === 'unlisted' ? UNLISTED_SHOP_MONTHLY_PRICE_MINOR : SHOP_MONTHLY_PRICE_MINOR
+}
+
+export const SHOP_STATUS_LABELS: Record<string, string> = {
+  draft: 'Draft',
+  published: 'Published',
+  unlisted: 'Unlisted',
+  temporarily_closed: 'Temporarily closed',
+  suspended: 'Suspended',
+  deleted: 'Deleted',
+}
+
+export function shopStatusLabel(status: string): string {
+  return SHOP_STATUS_LABELS[status] ?? status
+}
 
 export const COVERAGE_STATE_LABELS: Record<CoverageState, string> = {
   trial: 'Free trial',
@@ -63,6 +81,7 @@ export interface BillingShop {
   trialEndsAt: string | null
   retentionStatus: string | null
   retentionPeriodEnd: string | null
+  lastPaidAt?: string | null
 }
 
 interface RawBillingShop {
@@ -84,6 +103,7 @@ interface RawBillingShop {
   trial_ends_at: string | null
   retention_status: string | null
   retention_period_end: string | null
+  last_paid_at?: string | null
 }
 
 export function mapBillingShop(raw: RawBillingShop): BillingShop {
@@ -107,6 +127,7 @@ export function mapBillingShop(raw: RawBillingShop): BillingShop {
     trialEndsAt: raw.trial_ends_at,
     retentionStatus: raw.retention_status,
     retentionPeriodEnd: raw.retention_period_end,
+    lastPaidAt: raw.last_paid_at ?? null,
   }
 }
 
@@ -266,6 +287,10 @@ export interface Quote {
   baseMinor: number
   discountMinor: number
   totalMinor: number
+  publishedCount: number
+  unlistedCount: number
+  unusedSlots: number
+  selectedMonthlyMinor: number
 }
 
 interface RawQuote {
@@ -275,6 +300,10 @@ interface RawQuote {
   base_minor: number | string
   discount_minor: number | string
   total_minor: number | string
+  published_count?: number | string | null
+  unlisted_count?: number | string | null
+  unused_slots?: number | string | null
+  selected_monthly_minor?: number | string | null
 }
 
 export function mapQuote(raw: RawQuote): Quote {
@@ -285,6 +314,10 @@ export function mapQuote(raw: RawQuote): Quote {
     baseMinor: Number(raw.base_minor),
     discountMinor: Number(raw.discount_minor),
     totalMinor: Number(raw.total_minor),
+    publishedCount: Number(raw.published_count ?? 0),
+    unlistedCount: Number(raw.unlisted_count ?? 0),
+    unusedSlots: Number(raw.unused_slots ?? 0),
+    selectedMonthlyMinor: Number(raw.selected_monthly_minor ?? 0),
   }
 }
 
@@ -346,11 +379,57 @@ export function bundleTierLabel(capacity: number): string {
 }
 
 const ACCEPTING_COVERAGE_STATES: CoverageState[] = ['trial', 'active', 'grace']
+const ACCEPTING_SHOP_STATUSES = ['published', 'unlisted']
+
+export function isShopAcceptingOrders(shop: BillingShop): boolean {
+  return (
+    ACCEPTING_SHOP_STATUSES.includes(shop.shopStatus) &&
+    ACCEPTING_COVERAGE_STATES.includes(shop.coverageState)
+  )
+}
 
 export function countShopsAcceptingOrders(shops: BillingShop[]): number {
-  return shops.filter(
-    (shop) => shop.shopStatus === 'published' && ACCEPTING_COVERAGE_STATES.includes(shop.coverageState),
-  ).length
+  return shops.filter(isShopAcceptingOrders).length
+}
+
+export function unusedSlotsForCount(count: number): number | null {
+  const tier = bundleTierForCount(count)
+  return tier === null ? null : tier - count
+}
+
+// Display-only mirror of the server bundle base: each selected shop at its
+// status rate plus KES 250/month for every unused tier slot.
+export function estimateMonthlyBaseMinor(shops: BillingShop[]): number {
+  const selectedMonthly = shops.reduce(
+    (sum, shop) => sum + shopMonthlyRateMinor(shop.shopStatus),
+    0,
+  )
+  const unused = unusedSlotsForCount(shops.length) ?? 0
+  return selectedMonthly + unused * SHOP_MONTHLY_PRICE_MINOR
+}
+
+export function filterShopsByName(shops: BillingShop[], query: string): BillingShop[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return shops
+  return shops.filter((shop) => shop.shopName.toLowerCase().includes(needle))
+}
+
+export interface PaginatedList<T> {
+  pageItems: T[]
+  currentPage: number
+  pageCount: number
+}
+
+export function paginateList<T>(items: T[], page: number, pageSize: number): PaginatedList<T> {
+  const safePageSize = Math.max(1, pageSize)
+  const pageCount = Math.max(1, Math.ceil(items.length / safePageSize))
+  const currentPage = Math.min(Math.max(1, page), pageCount)
+  const start = (currentPage - 1) * safePageSize
+  return {
+    pageItems: items.slice(start, start + safePageSize),
+    currentPage,
+    pageCount,
+  }
 }
 
 export interface NextRenewalInfo {
@@ -489,9 +568,6 @@ export function purchaseConfigError(config: PurchaseConfigLike): string | null {
     }
     const tier = bundleTierForCount(count)
     if (tier === null) return 'A bundle can cover at most 500 shops.'
-    if (count !== tier) {
-      return `Select exactly ${tier} shops for ${bundleTierLabel(tier)} — ${count} selected so far.`
-    }
     return null
   }
   if (config.mode === 'renewal') {

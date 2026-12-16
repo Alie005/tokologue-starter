@@ -35,7 +35,13 @@ function billingShop(overrides: Partial<BillingShop>): BillingShop {
 }
 
 const shopsFixture: BillingShop[] = [
-  billingShop({ shopId: 's1' }),
+  billingShop({
+    shopId: 's1',
+    coverageState: 'none',
+    coverageSource: 'none',
+    coverageEnd: null,
+    lastPaidAt: new Date(Date.now() - 86400000).toISOString(),
+  }),
   billingShop({
     shopId: 's2',
     shopName: 'Beta Shop',
@@ -56,7 +62,15 @@ const shopsFixture: BillingShop[] = [
     arrangement: null,
     isTrialShop: true,
   }),
+  billingShop({
+    shopId: 's4',
+    shopName: 'Delta Shop',
+    slug: 'delta',
+    shopStatus: 'unlisted',
+  }),
 ]
+
+let shopsOverride: BillingShop[] | null = null
 
 vi.mock('../shops/useSellerAccounts', () => ({
   useSellerAccounts: () => ({
@@ -67,7 +81,7 @@ vi.mock('../shops/useSellerAccounts', () => ({
 }))
 
 vi.mock('./useSubscriptions', () => ({
-  useBillingShops: () => ({ isLoading: false, isError: false, data: shopsFixture, refetch: vi.fn() }),
+  useBillingShops: () => ({ isLoading: false, isError: false, data: shopsOverride ?? shopsFixture, refetch: vi.fn() }),
   useSubscriptionBundles: () => ({ isLoading: false, isError: false, data: [], refetch: vi.fn() }),
   usePaymentAttempts: () => ({ isLoading: false, isError: false, data: [], refetch: vi.fn() }),
   useRemoveShopFromBundle: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -89,6 +103,10 @@ vi.mock('./useSubscriptions', () => ({
       discountMinor: 22500,
       retentionMinor: 5000,
       totalMinor: 132500,
+      publishedCount: 1,
+      unlistedCount: 0,
+      unusedSlots: 0,
+      selectedMonthlyMinor: 25000,
     },
   }),
 }))
@@ -106,23 +124,36 @@ function renderBilling() {
   )
 }
 
+async function openBuySection(user: ReturnType<typeof userEvent.setup>) {
+  const button = screen.getByRole('button', { name: 'Buy or renew with M-Pesa' })
+  if (button.getAttribute('aria-expanded') !== 'true') {
+    await user.click(button)
+  }
+}
+
+async function selectAlphaInDropdown(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /Shops \(\d+ selected\)/ }))
+  await user.click(screen.getByLabelText('Select Alpha Shop'))
+}
+
 async function configureSameSelection(user: ReturnType<typeof userEvent.setup>, guided: boolean) {
+  await openBuySection(user)
   if (guided) {
     await user.click(screen.getByRole('button', { name: 'Step by step' }))
-    await user.click(screen.getByRole('button', { name: /Continue/ }))
+    await user.click(screen.getByRole('button', { name: 'Next step' }))
   } else {
     await user.click(screen.getByRole('button', { name: 'One-page form' }))
   }
 
-  await user.click(screen.getByLabelText('Select Alpha Shop'))
+  await selectAlphaInDropdown(user)
 
   if (guided) {
-    await user.click(screen.getByRole('button', { name: /Continue/ }))
+    await user.click(screen.getByRole('button', { name: 'Next step' }))
   }
   await user.click(screen.getByRole('radio', { name: /6 months/ }))
 
   if (guided) {
-    await user.click(screen.getByRole('button', { name: /Continue/ }))
+    await user.click(screen.getByRole('button', { name: 'Next step' }))
   }
 
   await user.click(screen.getByLabelText('Configure extended retention for Alpha Shop'))
@@ -138,6 +169,7 @@ async function configureSameSelection(user: ReturnType<typeof userEvent.setup>, 
 
 describe('BillingPage', () => {
   beforeEach(() => {
+    shopsOverride = null
     createPaymentMutate.mockReset()
     createPaymentMutate.mockResolvedValue('attempt-1')
     initiateStkPushMutate.mockReset()
@@ -148,9 +180,11 @@ describe('BillingPage', () => {
     renderBilling()
 
     const overview = screen.getByRole('region', { name: 'Billing overview' })
-    expect(within(overview).getByText('2 out of 3')).toBeInTheDocument()
+    // Gamma (trial) and Delta (unlisted, active) accept orders; Alpha has no plan.
+    expect(within(overview).getByText('2 out of 4')).toBeInTheDocument()
     expect(within(overview).getByText('30 days')).toBeInTheDocument()
-    expect(within(overview).getByText('1st day of every month')).toBeInTheDocument()
+    expect(within(overview).queryByText('Billing cycle')).not.toBeInTheDocument()
+    expect(within(overview).queryByText('1st day of every month')).not.toBeInTheDocument()
 
     expect(screen.queryByRole('heading', { name: 'Shop plans' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Sales snapshots' })).not.toBeInTheDocument()
@@ -162,6 +196,7 @@ describe('BillingPage', () => {
     const user = userEvent.setup()
     renderBilling()
 
+    await openBuySection(user)
     expect(screen.getByText('Hello!')).toBeInTheDocument()
     await configureSameSelection(user, true)
 
@@ -197,14 +232,94 @@ describe('BillingPage', () => {
     const user = userEvent.setup()
     renderBilling()
 
+    await openBuySection(user)
     await user.click(screen.getByRole('button', { name: 'Step by step' }))
-    await user.click(screen.getByRole('button', { name: /Continue/ }))
-    await user.click(screen.getByLabelText('Select Alpha Shop'))
+    await user.click(screen.getByRole('button', { name: 'Next step' }))
+    await selectAlphaInDropdown(user)
 
     const skip = await screen.findByRole('button', { name: 'Skip to final preview' })
     await user.click(skip)
 
     expect(await screen.findByText(/Final preview/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Preview and pay/ })).toBeInTheDocument()
+  })
+
+  it('shows subscriptions in a five-column table with paid date and shop status', () => {
+    renderBilling()
+
+    const table = screen.getByRole('table')
+    expect(within(table).getByRole('columnheader', { name: 'Shop name' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Plan duration' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Date paid' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Next paying date' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
+
+    const alphaRow = within(table).getByRole('row', { name: /Alpha Shop/ })
+    expect(within(alphaRow).getByText('Published')).toBeInTheDocument()
+    expect(within(alphaRow).getByText('1 month')).toBeInTheDocument()
+    expect(within(alphaRow).getByText('Individual plan')).toBeInTheDocument()
+
+    const deltaRow = within(table).getByRole('row', { name: /Delta Shop/ })
+    expect(within(deltaRow).getByText('Unlisted')).toBeInTheDocument()
+  })
+
+  it('paginates the subscriptions table five shops per page', async () => {
+    const user = userEvent.setup()
+    shopsOverride = Array.from({ length: 6 }, (_, index) =>
+      billingShop({
+        shopId: `pg${index + 1}`,
+        shopName: `Page Shop ${index + 1}`,
+        slug: `page-${index + 1}`,
+      }),
+    )
+    renderBilling()
+
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Page Shop 1')).toBeInTheDocument()
+    expect(screen.queryByText('Page Shop 6')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Page Shop 6')).toBeInTheDocument()
+    expect(screen.queryByText('Page Shop 1')).not.toBeInTheDocument()
+  })
+
+  it('collapses the buy and subscriptions sections while scorecards stay visible', async () => {
+    const user = userEvent.setup()
+    renderBilling()
+
+    const buyButton = screen.getByRole('button', { name: 'Buy or renew with M-Pesa' })
+    const subsButton = screen.getByRole('button', { name: 'Your subscriptions' })
+    expect(buyButton).toHaveAttribute('aria-expanded', 'false')
+    expect(subsButton).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Hello!')).not.toBeVisible()
+
+    // Scorecards remain visible regardless of collapsible state.
+    expect(screen.getByText('2 out of 4')).toBeInTheDocument()
+
+    await user.click(buyButton)
+    expect(buyButton).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Hello!')).toBeVisible()
+
+    await user.click(subsButton)
+    expect(subsButton).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('2 out of 4')).toBeInTheDocument()
+  })
+
+  it('guided flow blocks Next on the shops step until a shop is selected', async () => {
+    const user = userEvent.setup()
+    renderBilling()
+
+    await openBuySection(user)
+    await user.click(screen.getByRole('button', { name: 'Step by step' }))
+    await user.click(screen.getByRole('button', { name: 'Next step' }))
+
+    expect(screen.getByText(/Step 2 of 5/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next step' })).toBeDisabled()
+
+    await selectAlphaInDropdown(user)
+    expect(screen.getByRole('button', { name: 'Next step' })).not.toBeDisabled()
   })
 })

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { CreditCard } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { ChevronDown, CreditCard } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/feedback/EmptyState'
@@ -12,6 +12,8 @@ import {
   countShopsAcceptingOrders,
   formatBillingDate,
   nextRenewalInfo,
+  paginateList,
+  shopStatusLabel,
   type PurchaseFlowMode,
 } from './billing'
 import { PurchaseFlow, type PurchasePreset } from './PurchaseFlow'
@@ -47,6 +49,44 @@ function Scorecard({ label, value }: { label: string; value: string }) {
   )
 }
 
+interface CollapsibleSectionProps {
+  id: string
+  title: string
+  icon?: ReactNode
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}
+
+function CollapsibleSection({ id, title, icon, open, onToggle, children }: CollapsibleSectionProps) {
+  return (
+    <div className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${id}-panel`}
+          onClick={onToggle}
+          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <span className="flex items-center gap-2 text-base font-semibold text-ink">
+            {icon}
+            {title}
+          </span>
+          <ChevronDown
+            size={19}
+            aria-hidden="true"
+            className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </h2>
+      <div id={`${id}-panel`} hidden={!open}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export function BillingPage() {
   const toast = useToast()
   const { data: sellerAccounts = [] } = useSellerAccounts()
@@ -60,6 +100,9 @@ export function BillingPage() {
   const [preset, setPreset] = useState<PurchasePreset | null>(null)
   const [presetKey, setPresetKey] = useState(0)
   const [downgradeCapacities, setDowngradeCapacities] = useState<Record<string, number>>({})
+  const [subscriptionsOpen, setSubscriptionsOpen] = useState(true)
+  const [buyOpen, setBuyOpen] = useState(false)
+  const [subscriptionsPage, setSubscriptionsPage] = useState(1)
 
   const setShopCancel = useSetShopCancelAtPeriodEnd()
   const setBundleCancel = useSetBundleCancelAtPeriodEnd()
@@ -84,7 +127,7 @@ export function BillingPage() {
     return [...groups.entries()]
   }, [shops])
 
-  const individualShops = shops.filter((shop) => !shop.bundleId)
+  const subscriptionsPageData = paginateList(shops, subscriptionsPage, 5)
 
   async function runAction(action: () => Promise<unknown>, success: string) {
     try {
@@ -98,6 +141,7 @@ export function BillingPage() {
   function openFlow(next: PurchasePreset) {
     setPreset(next)
     setPresetKey((current) => current + 1)
+    setBuyOpen(true)
     requestAnimationFrame(() => {
       document.getElementById('buy-or-renew')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
@@ -116,7 +160,7 @@ export function BillingPage() {
     <div className="max-w-5xl">
       <PageHeader
         title="Billing"
-        description="Shop plans are KES 250 per shop per month, paid by M-Pesa. Longer periods save 15% (6 months) or 25% (12 months)."
+        description="Published shops are KES 250 per shop per month and unlisted shops are KES 300, paid by M-Pesa. Longer periods save 15% (6 months) or 25% (12 months). Bundle tiers charge KES 250 per month for unused slots."
       />
 
       {billingShops.isError ? (
@@ -128,7 +172,7 @@ export function BillingPage() {
       ) : null}
 
       {/* Scorecards */}
-      <section aria-label="Billing overview" className="mb-6 grid gap-4 sm:grid-cols-3">
+      <section aria-label="Billing overview" className="mb-6 grid gap-4 sm:grid-cols-2">
         <Scorecard
           label="Shops accepting orders"
           value={billingShops.isLoading ? '…' : `${accepting} out of ${shops.length}`}
@@ -143,7 +187,6 @@ export function BillingPage() {
                 : 'No upcoming renewal'
           }
         />
-        <Scorecard label="Billing cycle" value="1st day of every month" />
       </section>
 
       {/* Bundles */}
@@ -276,103 +319,150 @@ export function BillingPage() {
       })}
 
       {/* Your subscriptions */}
-      <section aria-label="Your subscriptions" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
-        <h2 className="text-base font-semibold text-ink">Your subscriptions</h2>
+      <CollapsibleSection
+        id="your-subscriptions"
+        title="Your subscriptions"
+        open={subscriptionsOpen}
+        onToggle={() => setSubscriptionsOpen((current) => !current)}
+      >
         {billingShops.isLoading ? (
           <p className="mt-3 text-sm text-muted">Loading your shops…</p>
         ) : shops.length === 0 ? (
           <p className="mt-3 text-sm text-muted">No shops yet. Create a shop, then add a plan here when you publish it.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-line">
-            {individualShops.map((shop) => (
-              <li key={shop.shopId} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink">{shop.shopName}</p>
-                  <p className="mt-0.5 text-sm text-muted">
-                    {COVERAGE_STATE_LABELS[shop.coverageState]}
-                    {shop.coverageEnd ? ` · current period ends ${formatBillingDate(shop.coverageEnd)}` : ''}
-                    {shop.isTrialShop ? ' · this shop has the free trial' : ''}
-                    {shop.retentionStatus
-                      ? ` · extended retention: ${shop.retentionStatus} until ${formatBillingDate(shop.retentionPeriodEnd)}`
-                      : ''}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(shop.coverageState === 'active' || shop.coverageState === 'grace' || shop.coverageState === 'expired' || shop.coverageState === 'none') ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        openFlow({
-                          mode:
-                            shop.coverageState === 'none' || shop.coverageState === 'expired'
-                              ? 'purchase'
-                              : 'renewal',
-                          shopIds: [shop.shopId],
-                          bundleId: null,
-                        })
-                      }
-                    >
-                      {shop.coverageState === 'expired' || shop.coverageState === 'none' ? 'Add plan' : 'Renew'}
-                    </Button>
-                  ) : null}
-                  {shop.arrangement === 'individual' ? (
-                    <Button
-                      variant="tertiary"
-                      onClick={() =>
-                        void runAction(
-                          () => setShopCancel.mutateAsync({ shopId: shop.shopId, cancel: !shop.cancelAtPeriodEnd }),
-                          shop.cancelAtPeriodEnd ? 'This shop will renew at period end.' : 'This shop will not renew at period end.',
-                        )
-                      }
-                    >
-                      {shop.cancelAtPeriodEnd ? 'Keep at renewal' : 'Cancel at period end'}
-                    </Button>
-                  ) : null}
-                  {shop.retentionStatus ? (
-                    <Button
-                      variant="tertiary"
-                      onClick={() =>
-                        void runAction(
-                          () => setRetentionCancel.mutateAsync({ shopId: shop.shopId, cancel: shop.retentionStatus === 'active' }),
-                          'Extended retention cancellation updated.',
-                        )
-                      }
-                    >
-                      Cancel retention at period end
-                    </Button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="border-b border-line text-left">
+                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Shop name</th>
+                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Plan duration</th>
+                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Date paid</th>
+                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Next paying date</th>
+                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {subscriptionsPageData.pageItems.map((shop) => (
+                    <tr key={shop.shopId} className="border-b border-line align-top">
+                      <td className="px-3 py-3">
+                        <p className="font-semibold text-ink">{shop.shopName}</p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {shop.arrangement === 'bundle'
+                            ? 'Bundle plan'
+                            : shop.arrangement === 'individual'
+                              ? 'Individual plan'
+                              : COVERAGE_STATE_LABELS[shop.coverageState]}
+                          {shop.isTrialShop ? ' · free trial' : ''}
+                          {shop.retentionStatus
+                            ? ` · extended retention until ${formatBillingDate(shop.retentionPeriodEnd)}`
+                            : ''}
+                        </p>
+                        {shop.arrangement !== 'bundle' ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {(shop.coverageState === 'active' || shop.coverageState === 'grace' || shop.coverageState === 'expired' || shop.coverageState === 'none') ? (
+                              <Button
+                                variant="secondary"
+                                onClick={() =>
+                                  openFlow({
+                                    mode:
+                                      shop.coverageState === 'none' || shop.coverageState === 'expired'
+                                        ? 'purchase'
+                                        : 'renewal',
+                                    shopIds: [shop.shopId],
+                                    bundleId: null,
+                                  })
+                                }
+                              >
+                                {shop.coverageState === 'expired' || shop.coverageState === 'none' ? 'Add plan' : 'Renew'}
+                              </Button>
+                            ) : null}
+                            {shop.arrangement === 'individual' ? (
+                              <Button
+                                variant="tertiary"
+                                onClick={() =>
+                                  void runAction(
+                                    () => setShopCancel.mutateAsync({ shopId: shop.shopId, cancel: !shop.cancelAtPeriodEnd }),
+                                    shop.cancelAtPeriodEnd ? 'This shop will renew at period end.' : 'This shop will not renew at period end.',
+                                  )
+                                }
+                              >
+                                {shop.cancelAtPeriodEnd ? 'Keep at renewal' : 'Cancel at period end'}
+                              </Button>
+                            ) : null}
+                            {shop.retentionStatus ? (
+                              <Button
+                                variant="tertiary"
+                                onClick={() =>
+                                  void runAction(
+                                    () => setRetentionCancel.mutateAsync({ shopId: shop.shopId, cancel: shop.retentionStatus === 'active' }),
+                                    'Extended retention cancellation updated.',
+                                  )
+                                }
+                              >
+                                Cancel retention at period end
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-3 text-ink">
+                        {shop.billingPeriodMonths
+                          ? `${shop.billingPeriodMonths} ${shop.billingPeriodMonths === 1 ? 'month' : 'months'}`
+                          : '—'}
+                      </td>
+                      <td className="px-3 py-3 text-ink">{formatBillingDate(shop.lastPaidAt ?? null)}</td>
+                      <td className="px-3 py-3 text-ink">{formatBillingDate(shop.coverageEnd)}</td>
+                      <td className="px-3 py-3 text-ink">{shopStatusLabel(shop.shopStatus)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted" role="status">
+                Page {subscriptionsPageData.currentPage} of {subscriptionsPageData.pageCount}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => setSubscriptionsPage(Math.max(1, subscriptionsPageData.currentPage - 1))}
+                  disabled={subscriptionsPageData.currentPage <= 1}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setSubscriptionsPage(Math.min(subscriptionsPageData.pageCount, subscriptionsPageData.currentPage + 1))}
+                  disabled={subscriptionsPageData.currentPage >= subscriptionsPageData.pageCount}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          </>
         )}
-        {bundleGroups.map(([, members]) =>
-          members.map((shop) => (
-            <p key={shop.shopId} className="mt-2 text-sm text-muted">
-              {shop.shopName} is covered by a bundle plan above ({COVERAGE_STATE_LABELS[shop.coverageState]}).
-            </p>
-          )),
-        )}
-      </section>
+      </CollapsibleSection>
 
       {/* Purchase / renewal flow */}
-      <section
-        id="buy-or-renew"
-        aria-label="Buy or renew a plan"
-        className="mb-6 scroll-mt-24 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6"
-      >
-        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <CreditCard size={18} aria-hidden="true" /> Buy or renew with M-Pesa
-        </h2>
-        <div className="mt-4">
-          <PurchaseFlow
-            key={`${presetKey}:${preset?.mode ?? 'purchase'}`}
-            shops={shops}
-            bundles={bundleList}
-            preset={preset}
-          />
-        </div>
-      </section>
+      <div id="buy-or-renew" className="scroll-mt-24">
+        <CollapsibleSection
+          id="buy-or-renew-panel"
+          title="Buy or renew with M-Pesa"
+          icon={<CreditCard size={18} aria-hidden="true" />}
+          open={buyOpen}
+          onToggle={() => setBuyOpen((current) => !current)}
+        >
+          <div className="mt-4">
+            <PurchaseFlow
+              key={`${presetKey}:${preset?.mode ?? 'purchase'}`}
+              shops={shops}
+              bundles={bundleList}
+              preset={preset}
+            />
+          </div>
+        </CollapsibleSection>
+      </div>
 
       {/* Recent payments */}
       <section aria-label="Recent payments" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">

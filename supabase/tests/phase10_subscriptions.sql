@@ -285,8 +285,11 @@ begin
   perform pg_temp.sign_in_p10(v_user_a);
   select attempt_id, amount_minor into v_attempt2, v_amount
   from public.create_subscription_payment('upgrade', array[v_s7], 1, '0712345678', v_bundle, null);
-  if v_amount <= 0 or v_amount > 127500 then
-    raise exception 'Upgrade amount must be prorated within (0,127500], got %.', v_amount;
+  -- Upgrade to Tier 10 charges the new shop plus the 4 newly created unused
+  -- slots at KES 250/month for the remaining period:
+  -- (1 + 4) x 25000 x 6 months x 0.85 = 637500 maximum, prorated.
+  if v_amount <= 0 or v_amount > 637500 then
+    raise exception 'Upgrade amount must be prorated within (0,637500], got %.', v_amount;
   end if;
   perform pg_temp.sign_out_p10();
 

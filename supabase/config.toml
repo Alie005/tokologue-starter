@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.sales-snapshots]
 verify_jwt = false
+
+[functions.mpesa-diag-oauth]
+verify_jwt = false

@@ -251,10 +251,11 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         retentionSelections,
       })
       setActiveAttemptId(attemptId)
-      setFlowMessage('Payment prompt sent… check your phone for the M-Pesa STK Push.')
+      setFlowMessage('Sending payment request…')
       const result = await initiateStkPush.mutateAsync(attemptId)
-      if (result?.message) setFlowMessage(result.message)
+      setFlowMessage(result?.message || 'Payment prompt sent. Check your phone for the M-Pesa STK Push.')
     } catch (error) {
+      setFlowMessage(null)
       setFlowError(errorMessage(error, 'Could not start the payment.'))
     }
   }

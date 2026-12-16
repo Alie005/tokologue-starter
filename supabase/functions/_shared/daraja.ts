@@ -96,6 +96,24 @@ export interface StkPushResult {
   customerMessage: string
 }
 
+function sanitizeProviderText(value: unknown, max = 160): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/\s+/g, ' ').trim().slice(0, max)
+}
+
+function darajaErrorMessage(payload: Record<string, unknown>, httpStatus: number): string {
+  const responseDescription = sanitizeProviderText(payload.ResponseDescription)
+  const customerMessage = sanitizeProviderText(payload.CustomerMessage)
+  const errorCode = sanitizeProviderText(payload.errorCode ?? payload.error_code)
+  const errorMessage = sanitizeProviderText(payload.errorMessage ?? payload.error_description)
+  const parts = [responseDescription, customerMessage, errorMessage].filter(Boolean)
+  const detail = parts[0] ?? ''
+  if (errorCode && detail) return `Daraja STK Push failed (HTTP ${httpStatus}, ${errorCode}): ${detail}`
+  if (errorCode) return `Daraja STK Push failed (HTTP ${httpStatus}, ${errorCode}).`
+  if (detail) return `Daraja STK Push failed (HTTP ${httpStatus}): ${detail}`
+  return `Daraja STK Push failed with HTTP ${httpStatus}.`
+}
+
 export async function stkPush(config: MpesaConfig, input: StkPushInput): Promise<StkPushResult> {
   if (input.amountMinor % 100 !== 0) {
     throw new Error('M-Pesa amount must be a whole KES amount.')
@@ -134,9 +152,7 @@ export async function stkPush(config: MpesaConfig, input: StkPushInput): Promise
     customerMessage: String(payload.CustomerMessage ?? ''),
   }
   if (!response.ok || result.responseCode !== '0' || !result.checkoutRequestId) {
-    throw new Error(
-      result.responseDescription || result.customerMessage || `Daraja STK Push failed with HTTP ${response.status}.`,
-    )
+    throw new Error(darajaErrorMessage(payload, response.status))
   }
   return result
 }

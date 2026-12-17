@@ -219,6 +219,22 @@ export function SellerLayout() {
       <Drawer open={isMenuOpen} title="Account" onClose={() => setIsMenuOpen(false)}>
         {menuContent}
       </Drawer>
+
+      <footer className="border-t border-line bg-white mt-auto">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-5 py-6 text-sm text-muted md:flex-row md:items-center md:justify-between md:px-9">
+          <p className="max-w-xl leading-6">
+            Tokologue connects customers directly with sellers. We do not process payments or arrange delivery.
+          </p>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link to="/discover" className="font-semibold text-brand-dark hover:underline">
+              Browse shops
+            </Link>
+            <Link to="/workspace/account" className="font-semibold text-brand-dark hover:underline">
+              Account
+            </Link>
+          </nav>
+        </div>
+      </footer>
     </div>
   )
 }

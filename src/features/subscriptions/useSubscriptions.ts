@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
 import {
@@ -15,6 +16,12 @@ import {
   type PaymentKind,
   type RetentionSelection,
 } from './billing'
+
+export const PAYMENT_POLL_INTERVAL_MS = 4000
+// Foreground polling window: keep checking automatically for a short period,
+// then stop rapid polling and let the user refresh/check status manually.
+// Backend reconciliation continues regardless of browser state.
+export const PAYMENT_POLL_WINDOW_MS = 150_000
 
 function requireSupabase() {
   if (!supabase) throw new Error('Supabase is not configured.')
@@ -97,14 +104,23 @@ export function usePaymentAttempts(sellerAccountId: string) {
 export function usePaymentAttempt(attemptId: string | null) {
   const { user } = useAuth()
   const userId = user?.id ?? ''
+  const [pollingStartedAt, setPollingStartedAt] = useState<number | null>(null)
 
-  return useQuery({
+  // Reset polling window when the watched attempt changes.
+  const [trackedAttemptId, setTrackedAttemptId] = useState<string | null>(attemptId)
+  if (attemptId !== trackedAttemptId) {
+    setTrackedAttemptId(attemptId)
+    setPollingStartedAt(attemptId ? Date.now() : null)
+  }
+
+  const query = useQuery({
     queryKey: ['payment-attempt', userId, attemptId ?? ''],
     enabled: Boolean(userId) && Boolean(attemptId) && Boolean(supabase),
     refetchInterval: (query) => {
       const attempt = query.state.data
       if (!attempt || isFinalAttemptStatus(attempt.status)) return false
-      return 4000
+      if (pollingStartedAt && Date.now() - pollingStartedAt >= PAYMENT_POLL_WINDOW_MS) return false
+      return PAYMENT_POLL_INTERVAL_MS
     },
     queryFn: async () => {
       const client = requireSupabase()
@@ -118,6 +134,17 @@ export function usePaymentAttempt(attemptId: string | null) {
       return mapPaymentAttempt(data as Parameters<typeof mapPaymentAttempt>[0])
     },
   })
+
+  const attempt = query.data
+  const pollWindowElapsed = Boolean(
+    attemptId &&
+      pollingStartedAt &&
+      Date.now() - pollingStartedAt >= PAYMENT_POLL_WINDOW_MS &&
+      attempt &&
+      !isFinalAttemptStatus(attempt.status),
+  )
+
+  return { ...query, pollWindowElapsed }
 }
 
 export function useSellerNotifications(sellerAccountId: string) {
@@ -224,7 +251,7 @@ export interface PurchaseQuoteInput {
 }
 
 function retentionSelectionsKey(selections: RetentionSelection[]): string {
-  return selections.map((selection) => `${selection.shopId}:${selection.months}`).join(',')
+  return selections.map((selection) => selection.shopId + ':' + selection.months).join(',')
 }
 
 export function usePurchaseQuote(input: PurchaseQuoteInput | null) {
@@ -326,7 +353,7 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
   const client = requireSupabase()
   const { data, error } = await client.functions.invoke<FunctionInvokeResult>(name, { body })
   if (error) {
-    // supabase-js wraps non-2xx bodies; surface the function’s own message.
+    // supabase-js wraps non-2xx bodies; surface the function's own message.
     const context = (error as unknown as { context?: Response }).context
     if (context && typeof context.clone === 'function') {
       try {
@@ -421,3 +448,5 @@ export function useSetRetentionCancelAtPeriodEnd() {
     if (error) throw error
   })
 }
+
+

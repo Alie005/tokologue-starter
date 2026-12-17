@@ -72,6 +72,7 @@ export function ProductCataloguePage() {
   const [shopCategoryId, setShopCategoryId] = useState<string | null>(searchParams.get('sc') || null)
   const [sort, setSort] = useState<CatalogueSort>(() => parseSort(searchParams.get('sort')))
   const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [catalogueOpen, setCatalogueOpen] = useState(true)
   const [page, setPage] = useState(() => parsePage(searchParams.get('page')))
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -239,12 +240,21 @@ export function ProductCataloguePage() {
 
           <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6" aria-labelledby="catalogue-heading">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
-                <h2 id="catalogue-heading" className="text-lg font-semibold text-ink">Catalogue</h2>
-                <p className="text-sm text-muted" aria-live="polite">
-                  {catalogueQuery.isLoading ? 'Loading products…' : totalCount === 1 ? '1 product' : `${totalCount} products`}
-                </p>
-              </div>
+              <button
+                type="button"
+                aria-expanded={catalogueOpen}
+                aria-controls="product-catalogue-panel"
+                onClick={() => setCatalogueOpen((current) => !current)}
+                className="flex min-h-11 items-center justify-between gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <span>
+                  <span id="catalogue-heading" className="block text-lg font-semibold text-ink">Catalogue</span>
+                  <span className="block text-sm text-muted" aria-live="polite">
+                    {catalogueQuery.isLoading ? 'Loading products…' : totalCount === 1 ? '1 product' : `${totalCount} products`}
+                  </span>
+                </span>
+                <span className={`shrink-0 text-muted transition-transform ${catalogueOpen ? 'rotate-180' : ''}`} aria-hidden="true">▾</span>
+              </button>
               <div className="flex gap-2" role="group" aria-label="Catalogue view">
                 <button
                   type="button"
@@ -265,6 +275,7 @@ export function ProductCataloguePage() {
               </div>
             </div>
 
+            <div id="product-catalogue-panel" hidden={!catalogueOpen}>
             <CatalogueFilters
               searchInput={searchInput}
               onSearchInputChange={setSearchInput}
@@ -349,6 +360,7 @@ export function ProductCataloguePage() {
                 onNext={() => setPage((current) => current + 1)}
               />
             ) : null}
+            </div>
           </section>
         </>
       ) : shopsQuery.isSuccess && shops.length === 0 ? null : (

@@ -244,8 +244,10 @@ describe('BillingPage', () => {
     expect(screen.getByRole('button', { name: /Preview and pay/ })).toBeInTheDocument()
   })
 
-  it('shows subscriptions in a five-column table with paid date and shop status', () => {
+  it('shows subscriptions in a five-column table with paid date and shop status', async () => {
+    const user = userEvent.setup()
     renderBilling()
+    await user.click(screen.getByRole('button', { name: 'Your subscriptions' }))
 
     const table = screen.getByRole('table')
     expect(within(table).getByRole('columnheader', { name: 'Shop name' })).toBeInTheDocument()
@@ -273,6 +275,7 @@ describe('BillingPage', () => {
       }),
     )
     renderBilling()
+    await user.click(screen.getByRole('button', { name: 'Your subscriptions' }))
 
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
     expect(screen.getByText('Page Shop 1')).toBeInTheDocument()
@@ -292,7 +295,7 @@ describe('BillingPage', () => {
     const buyButton = screen.getByRole('button', { name: 'Buy or renew with M-Pesa' })
     const subsButton = screen.getByRole('button', { name: 'Your subscriptions' })
     expect(buyButton).toHaveAttribute('aria-expanded', 'false')
-    expect(subsButton).toHaveAttribute('aria-expanded', 'true')
+    expect(subsButton).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText('Hello!')).not.toBeVisible()
 
     // Scorecards remain visible regardless of collapsible state.
@@ -300,11 +303,13 @@ describe('BillingPage', () => {
 
     await user.click(buyButton)
     expect(buyButton).toHaveAttribute('aria-expanded', 'true')
+    expect(subsButton).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText('Hello!')).toBeVisible()
 
     await user.click(subsButton)
-    expect(subsButton).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(subsButton).toHaveAttribute('aria-expanded', 'true')
+    expect(buyButton).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('table')).toBeInTheDocument()
     expect(screen.getByText('2 out of 4')).toBeInTheDocument()
   })
 

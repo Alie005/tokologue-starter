@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../../components/feedback/ToastProvider'
 import type { NotificationFeedItem } from './billing'
@@ -87,8 +88,14 @@ function renderNotifications() {
 }
 
 describe('NotificationsPage', () => {
-  it('groups active and resolved notifications with shop context and workflow links', () => {
+  it('groups active and resolved notifications with shop context and workflow links', async () => {
+    const user = userEvent.setup()
     renderNotifications()
+
+    const activeToggle = screen.getByRole('button', { name: /Active notifications/ })
+    expect(activeToggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(activeToggle)
+    expect(activeToggle).toHaveAttribute('aria-expanded', 'true')
 
     const active = screen.getByRole('region', { name: 'Active notifications' })
     expect(within(active).getByText('New order awaiting review')).toBeInTheDocument()
@@ -96,15 +103,19 @@ describe('NotificationsPage', () => {
     expect(within(active).getByText('Order cancellation requested')).toBeInTheDocument()
     expect(within(active).queryByText('Payment confirmed')).not.toBeInTheDocument()
 
-    const resolved = screen.getByRole('region', { name: 'Resolved notifications' })
-    expect(within(resolved).getByText('Payment confirmed')).toBeInTheDocument()
-    expect(within(resolved).getAllByText(/· Resolved/)).toHaveLength(1)
-
     const activeLinks = within(active).getAllByRole('link', { name: 'View' })
     expect(activeLinks.map((link) => link.getAttribute('href'))).toEqual([
       '/workspace/shops/s1/orders/o1',
       '/workspace/shops/s2/orders/o2',
     ])
+
+    const resolvedToggle = screen.getByRole('button', { name: /Resolved notifications/ })
+    await user.click(resolvedToggle)
+    expect(activeToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(resolvedToggle).toHaveAttribute('aria-expanded', 'true')
+    const resolved = screen.getByRole('region', { name: 'Resolved notifications' })
+    expect(within(resolved).getByText('Payment confirmed')).toBeInTheDocument()
+    expect(within(resolved).getAllByText(/· Resolved/)).toHaveLength(1)
   })
 
   it('summarizes the authoritative pending-order count and links to the existing pending view', () => {
@@ -117,9 +128,11 @@ describe('NotificationsPage', () => {
     )
   })
 
-  it('read-but-unresolved notifications remain in Active with a Mark read action only when unread', () => {
+  it('read-but-unresolved notifications remain in Active with a Mark read action only when unread', async () => {
+    const user = userEvent.setup()
     renderNotifications()
 
+    await user.click(screen.getByRole('button', { name: /Active notifications/ }))
     const active = screen.getByRole('region', { name: 'Active notifications' })
     // n2 is read but unresolved: still listed as active.
     expect(within(active).getByText('Order cancellation requested')).toBeInTheDocument()

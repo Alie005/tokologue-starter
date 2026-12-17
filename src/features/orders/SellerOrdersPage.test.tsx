@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -126,7 +126,9 @@ describe('SellerOrdersPage', () => {
     renderPage()
 
     expect(await screen.findByText('ORD-ABCDEF0123456789')).toBeInTheDocument()
-    expect(screen.getByText(/2 pending — awaiting review/)).toBeInTheDocument()
+    const summary = screen.getByRole('region', { name: 'Order summary' })
+    expect(within(summary).getByText('Pending')).toBeInTheDocument()
+    expect(within(summary).getByText('Pending').parentElement).toHaveTextContent('2')
     expect(screen.getByText('Jane Muthoni · 2 items')).toBeInTheDocument()
     expect(screen.getByText('WhatsApp +254712345678')).toBeInTheDocument()
     expect(screen.getByText('KES 400.00')).toBeInTheDocument()
@@ -204,7 +206,9 @@ describe('SellerOrdersPage', () => {
     expect(await screen.findByText('ORD-ABCDEF0123456789')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /ORD-1111222233334444/ })).toHaveTextContent('Second Shop')
     expect(screen.getAllByText('WhatsApp +254712345678')).toHaveLength(2)
-    expect(screen.getByText(/5 pending — awaiting review/)).toBeInTheDocument()
+    const summary = screen.getByRole('region', { name: 'Order summary' })
+    expect(within(summary).getByText('Pending')).toBeInTheDocument()
+    expect(within(summary).getByText('Pending').parentElement).toHaveTextContent('5')
 
     const allListCalls = rpcState.calls.filter((call) => call.fn === 'list_seller_orders_all')
     expect(allListCalls.length).toBeGreaterThan(0)

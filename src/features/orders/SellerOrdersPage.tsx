@@ -126,11 +126,29 @@ export function SellerOrdersPage() {
               : 'New customer orders for this shop, newest first.'}
           </p>
         </div>
-        {pendingCount > 0 ? (
-          <p className="rounded-full bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-800" role="status">
-            {pendingCount} pending — awaiting review
-          </p>
-        ) : null}
+
+        {/* Order summary strip */}
+        <section
+          aria-label="Order summary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4 shadow-soft sm:flex-row sm:items-center"
+        >
+          <div className="flex flex-col gap-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Pending</p>
+            <p className={`text-sm font-semibold ${pendingCount > 0 ? 'text-amber-800' : 'text-ink'}`}>
+              {pendingCount}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Requiring attention</p>
+            <p className="text-sm font-semibold text-ink">
+              {((counts.pending ?? 0) + (counts.cancellation_requested ?? 0)) || 0}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Cancelled</p>
+            <p className="text-sm font-semibold text-ink">{counts.cancelled ?? 0}</p>
+          </div>
+        </section>
       </div>
 
       <div className="mt-5 flex flex-col gap-3">

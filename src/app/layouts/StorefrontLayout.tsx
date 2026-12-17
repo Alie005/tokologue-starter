@@ -19,8 +19,8 @@ export function StorefrontLayout() {
   const isSignedIn = status === 'signed-in'
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
-      <header className="border-b border-line bg-white">
+    <div className="flex flex-col min-h-dvh bg-canvas text-ink">
+      <header className="border-b border-line bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60 sticky top-0 z-20">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 md:px-9">
           <Link to="/discover" className="inline-flex min-h-11 items-center gap-2 text-base font-bold tracking-tight text-ink">
             <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-white" aria-hidden="true">
@@ -73,12 +73,12 @@ export function StorefrontLayout() {
 
       <main
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl px-5 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] outline-none md:px-9 md:py-10"
+        className="mx-auto flex-1 w-full max-w-6xl px-5 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] outline-none md:px-9 md:py-10"
       >
         <Outlet />
       </main>
 
-      <footer className="border-t border-line bg-white">
+      <footer className="border-t border-line bg-white mt-auto">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-5 py-6 text-sm text-muted md:flex-row md:items-center md:justify-between md:px-9">
           <p className="max-w-xl leading-6">
             Tokologue connects customers directly with sellers. We do not process payments or arrange delivery.

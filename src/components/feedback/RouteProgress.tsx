@@ -12,7 +12,7 @@ export function RouteProgress() {
         visible ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <div className="h-full w-1/3 animate-tk-slide bg-brand" />
+      <div className="h-full w-1/3 animate-tk-slide bg-brand motion-reduce:animate-none" />
     </div>
   )
 }

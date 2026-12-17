@@ -100,9 +100,8 @@ export function BillingPage() {
   const [preset, setPreset] = useState<PurchasePreset | null>(null)
   const [presetKey, setPresetKey] = useState(0)
   const [downgradeCapacities, setDowngradeCapacities] = useState<Record<string, number>>({})
-  const [subscriptionsOpen, setSubscriptionsOpen] = useState(true)
-  const [buyOpen, setBuyOpen] = useState(false)
   const [subscriptionsPage, setSubscriptionsPage] = useState(1)
+  const [billingSection, setBillingSection] = useState<'subscriptions' | 'buy' | 'payments' | null>(null)
 
   const setShopCancel = useSetShopCancelAtPeriodEnd()
   const setBundleCancel = useSetBundleCancelAtPeriodEnd()
@@ -141,7 +140,7 @@ export function BillingPage() {
   function openFlow(next: PurchasePreset) {
     setPreset(next)
     setPresetKey((current) => current + 1)
-    setBuyOpen(true)
+    setBillingSection('buy')
     requestAnimationFrame(() => {
       document.getElementById('buy-or-renew')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
@@ -322,8 +321,8 @@ export function BillingPage() {
       <CollapsibleSection
         id="your-subscriptions"
         title="Your subscriptions"
-        open={subscriptionsOpen}
-        onToggle={() => setSubscriptionsOpen((current) => !current)}
+        open={billingSection === 'subscriptions'}
+        onToggle={() => setBillingSection((current) => (current === 'subscriptions' ? null : 'subscriptions'))}
       >
         {billingShops.isLoading ? (
           <p className="mt-3 text-sm text-muted">Loading your shops…</p>
@@ -450,8 +449,8 @@ export function BillingPage() {
           id="buy-or-renew-panel"
           title="Buy or renew with M-Pesa"
           icon={<CreditCard size={18} aria-hidden="true" />}
-          open={buyOpen}
-          onToggle={() => setBuyOpen((current) => !current)}
+          open={billingSection === 'buy'}
+          onToggle={() => setBillingSection((current) => (current === 'buy' ? null : 'buy'))}
         >
           <div className="mt-4">
             <PurchaseFlow
@@ -465,7 +464,12 @@ export function BillingPage() {
       </div>
 
       {/* Recent payments */}
-      <section aria-label="Recent payments" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
+      <CollapsibleSection
+        id="recent-payments"
+        title="Recent payments"
+        open={billingSection === 'payments'}
+        onToggle={() => setBillingSection((current) => (current === 'payments' ? null : 'payments'))}
+      >
         <h2 className="text-base font-semibold text-ink">Recent payments</h2>
         {(attempts.data ?? []).length === 0 ? (
           <p className="mt-2 text-sm text-muted">No payment attempts yet.</p>
@@ -482,7 +486,11 @@ export function BillingPage() {
             ))}
           </ul>
         )}
-      </section>
+        <p className="mt-3 text-xs text-muted">
+          Payment records are retained for audit and reconciliation. Use the actions above each record to hide it
+          from this view without deleting the underlying financial record.
+        </p>
+      </CollapsibleSection>
     </div>
   )
 }

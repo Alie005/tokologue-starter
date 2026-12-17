@@ -10,6 +10,7 @@ import { useCurrentShop } from './features/shops/useCurrentShop'
 import { BrandLoader } from './components/brand/BrandLoader'
 import { SellerAccountGate } from './features/shops/SellerAccountGate'
 import { HomePage } from './features/shops/HomePage'
+import { LandingPage } from './features/landing/LandingPage'
 import { ShopsPage } from './features/shops/ShopsPage'
 import { AccountPage } from './features/shops/AccountPage'
 import { SellerLayout } from './app/layouts/SellerLayout'
@@ -116,7 +117,7 @@ export default function App() {
             <Route path="/workspace/moderation" element={<ModerationPage />} />
           </Route>
         </Route>
-        <Route path="/" element={<IndexRedirect />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>
@@ -142,15 +143,6 @@ function RouteChangeHandler() {
   return null
 }
 
-function IndexRedirect() {
-  const { status } = useAuth()
-  return <Navigate to={status === 'signed-in' ? '/workspace' : '/discover'} replace />
-}
-
-/**
- * `/workspace/products` is the all-products entry point. The old
- * `?shopId=` form keeps working; otherwise the current shop's products open.
- */
 function AllProductsRedirect() {
   const [searchParams] = useSearchParams()
   const requestedShopId = searchParams.get('shopId') ?? ''

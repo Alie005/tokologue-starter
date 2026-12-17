@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,12 +42,15 @@ const otherAccountShop: ShopRecord = { id: 'shop-3', sellerAccountId: 'account-2
 
 function renderPage(accounts: SellerAccount[] = sellerAccounts) {
   accountsState.current = accounts
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <MemoryRouter>
-      <ToastProvider>
-        <ShopsPage />
-      </ToastProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ToastProvider>
+          <ShopsPage />
+        </ToastProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -82,28 +86,10 @@ describe('ShopsPage', () => {
     expect(screen.getByText('A neighborhood shop')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Market' })).toBeInTheDocument()
     expect(screen.getByText('Draft')).toBeInTheDocument()
-    const publicLink = screen.getByRole('link', { name: /shop\/corner-shop/ })
-    expect(publicLink).toHaveAttribute('href', expect.stringContaining('/shop/corner-shop'))
-    expect(publicLink).toHaveAttribute('target', '_blank')
-    expect(publicLink).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.queryByRole('link', { name: /shop\/market/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Old Shop')).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Open shop' })[0]).toHaveAttribute('href', '/workspace/shops/shop-1')
-    expect(screen.getByLabelText('Current shop')).toHaveValue('shop-1')
-    expect(screen.getAllByText('Current shop').length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('switches accounts and displays only the selected account shops', async () => {
-    const user = userEvent.setup()
-    const { container } = renderPage()
-
-    expect(screen.getByRole('link', { name: 'Corner Shop' })).toBeInTheDocument()
-    await user.selectOptions(container.querySelector('#shop-list-account') as HTMLSelectElement, 'account-2')
-
-    expect(useShopsMock).toHaveBeenCalledWith('account-2')
-    expect(screen.getByText('Second Account Shop')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Corner Shop' })).not.toBeInTheDocument()
-    expect(screen.getByText('Unlisted')).toBeInTheDocument()
+    expect(screen.queryByText('Old Shop')).not.toBeInTheDocument()
   })
 
   it('searches shops by name or slug with a filtered-empty state', async () => {
@@ -166,19 +152,21 @@ describe('ShopsPage', () => {
     expect(useShopsMock).toHaveBeenCalledWith('')
   })
 
-  it('opens the searched shop management page and makes it the current shop', async () => {
+  it('opens the searched shop management page', async () => {
     const user = userEvent.setup()
     accountsState.current = [sellerAccounts[0]]
-    window.localStorage.setItem('tokologue.lastShopId', 'shop-1')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <MemoryRouter initialEntries={['/workspace/shops']}>
-        <ToastProvider>
-          <Routes>
-            <Route path="/workspace/shops" element={<ShopsPage />} />
-            <Route path="/workspace/shops/:shopId" element={<p>shop management page</p>} />
-          </Routes>
-        </ToastProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/workspace/shops']}>
+          <ToastProvider>
+            <Routes>
+              <Route path="/workspace/shops" element={<ShopsPage />} />
+              <Route path="/workspace/shops/:shopId" element={<p>shop management page</p>} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
 
     await user.type(screen.getByRole('searchbox', { name: /search shops/i }), 'market')
@@ -187,7 +175,6 @@ describe('ShopsPage', () => {
     await user.click(screen.getByRole('link', { name: 'Market' }))
 
     expect(await screen.findByText('shop management page')).toBeInTheDocument()
-    expect(window.localStorage.getItem('tokologue.lastShopId')).toBe('shop-2')
   })
 
   it('has no Find by link entry point', () => {

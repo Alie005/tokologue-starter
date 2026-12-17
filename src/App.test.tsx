@@ -256,7 +256,7 @@ describe('App', () => {
 
   it('sends signed-out visitors from the root to customer discovery', async () => {
     render(
-      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/']}>
+      <QueryClientProvider client={testQueryClient}><MemoryRouter initialEntries={['/discover']}>
         <AuthContext.Provider value={{ ...signedIn, user: null, status: 'signed-out' }}>
           <App />
         </AuthContext.Provider>

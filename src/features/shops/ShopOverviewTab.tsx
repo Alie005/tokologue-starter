@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, Copy, Share2 } from 'lucide-react'
+import { ArrowRight, Check, Copy, Share2 } from 'lucide-react'
 import { useToast } from '../../components/feedback/toast-context'
 import { shopStatusDescriptions, shopStatusLabels } from '../../lib/copy'
+import { StatusBadge } from '../../components/ui/StatusBadge'
 import { useSellerCatalogue } from '../products/useProducts'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { useShop } from './useShops'
@@ -12,7 +12,6 @@ export function ShopOverviewTab() {
   const shopQuery = useShop(shopId)
   const catalogueQuery = useSellerCatalogue(shopId, { page: 0, pageSize: 1 })
   const toast = useToast()
-  const [copyFailed, setCopyFailed] = useState(false)
   const shop = shopQuery.data ?? null
 
   if (shopQuery.isLoading) {
@@ -20,7 +19,6 @@ export function ShopOverviewTab() {
   }
   if (!shop) return null
 
-  const isPublic = shop.status === 'published' || shop.status === 'unlisted'
   const publicUrl = buildPublicShopUrl(shop.slug)
   const productCount = catalogueQuery.data?.totalCount ?? 0
   const canShare = 'share' in navigator && typeof navigator.share === 'function'
@@ -28,10 +26,9 @@ export function ShopOverviewTab() {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(publicUrl)
-      setCopyFailed(false)
       toast.success('Shop link copied.')
     } catch {
-      setCopyFailed(true)
+      toast.error('Could not copy link.')
     }
   }
 
@@ -51,81 +48,83 @@ export function ShopOverviewTab() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6" aria-labelledby="shop-overview-status-heading">
-        <h2 id="shop-overview-status-heading" className="text-lg font-semibold text-ink">Status</h2>
-        <p className="mt-2 text-sm text-muted">
-          <span className="font-medium text-ink">{shopStatusLabels[shop.status]}</span> — {shopStatusDescriptions[shop.status]}
-        </p>
-        <p className="mt-2 text-sm text-muted">
-          {productCount} {productCount === 1 ? 'product' : 'products'} in this shop.{' '}
-          <Link to={`/workspace/shops/${shop.id}/products`} className="font-semibold text-brand-dark underline">Manage products</Link>
-        </p>
-        <p className="mt-2 text-xs text-muted">
-          First published:{' '}
-          {shop.publishedAt
-            ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(shop.publishedAt))
-            : 'Not published'}
-        </p>
-      </section>
+      <section className="rounded-2xl border border-line bg-white p-6 shadow-soft md:p-7" aria-labelledby="shop-overview-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 id="shop-overview-heading" className="text-lg font-semibold text-ink">Overview</h2>
+            <p className="mt-1 text-sm text-muted">{shopStatusDescriptions[shop.status]}</p>
+          </div>
+          <StatusBadge kind="shop" status={shop.status} />
+        </div>
 
-      <section className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6" aria-labelledby="shop-overview-link-heading">
-        <h2 id="shop-overview-link-heading" className="text-lg font-semibold text-ink">Shop link</h2>
-        {isPublic ? (
-          <>
-            <p className="mt-2 break-all text-sm text-muted">{publicUrl}</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void copyLink()}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-              >
-                <Copy size={16} aria-hidden="true" /> Copy link
-              </button>
-              {canShare ? (
-                <button
-                  type="button"
-                  onClick={() => void shareLink()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-                >
-                  <Share2 size={16} aria-hidden="true" /> Share
-                </button>
-              ) : null}
-              <a
-                href={publicUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-              >
-                <Check size={16} aria-hidden="true" /> View shop page
-              </a>
-            </div>
-            {copyFailed ? (
-              <p role="alert" className="mt-3 text-sm text-red-700">
-                Could not copy automatically. Press and hold the link above to copy it.
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <p className="mt-2 text-sm text-muted">
-            Not public yet. Your shop link is <code className="font-medium text-ink">{shop.slug}</code> and will work once the shop is published.
-          </p>
-        )}
-      </section>
+        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-line bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Products</p>
+            <p className="mt-1 text-xl font-semibold text-ink">
+              {productCount} {productCount === 1 ? 'product' : 'products'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">First published</p>
+            <p className="mt-1 text-sm text-muted">
+              {shop.publishedAt
+                ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(shop.publishedAt))
+                : 'Not published'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Visibility</p>
+            <p className="mt-1 text-sm text-muted">{shopStatusLabels[shop.status]}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Shop link</p>
+            <p className="mt-1 truncate text-sm font-medium text-ink">{shop.slug}</p>
+          </div>
+        </div>
 
-      {shop.status === 'draft' ? (
-        <section className="rounded-2xl border border-brand/25 bg-brand-soft p-5 md:p-6" aria-labelledby="shop-overview-next-heading">
-          <h2 id="shop-overview-next-heading" className="font-semibold text-brand-dark">Next step: publish your shop</h2>
-          <p className="mt-1 text-sm leading-6 text-brand-dark/80">
-            Publishing makes this shop public. Head to the Visibility tab when you are ready — your 28-day free trial starts when your first shop is published.
-          </p>
-          <Link
-            to={`/workspace/shops/${shop.id}/visibility`}
-            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void copyLink()}
+            aria-label="Copy shop link"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
           >
-            Go to Visibility
-          </Link>
-        </section>
-      ) : null}
+            <Copy size={16} aria-hidden="true" /> Copy link
+          </button>
+          {canShare ? (
+            <button
+              type="button"
+              onClick={() => void shareLink()}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+            >
+              <Share2 size={16} aria-hidden="true" /> Share
+            </button>
+          ) : null}
+          <a
+            href={publicUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+          >
+            <Check size={16} aria-hidden="true" /> View shop page
+          </a>
+        </div>
+
+        {shop.status === 'draft' ? (
+          <div className="mt-4 rounded-xl border border-brand/25 bg-brand-soft p-4 md:p-5" aria-labelledby="shop-overview-next-heading">
+            <h3 id="shop-overview-next-heading" className="font-semibold text-brand-dark">Next step: publish your shop</h3>
+            <p className="mt-1 text-sm leading-6 text-brand-dark/80">
+              Publishing makes this shop public. Head to the Visibility tab when you are ready — your 28-day free trial starts when your first shop is published.
+            </p>
+            <Link
+              to={`/workspace/shops/${shop.id}/visibility`}
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+            >
+              Go to Visibility <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        ) : null}
+      </section>
     </div>
   )
 }

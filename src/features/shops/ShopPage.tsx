@@ -4,7 +4,7 @@ import { ErrorState } from '../../components/feedback/ErrorState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { Tabs } from '../../components/ui/Tabs'
-import { shopStatusDescriptions } from '../../lib/copy'
+import { shopStatusDescriptions, shopStatusLabels } from '../../lib/copy'
 import { useShop } from './useShops'
 
 export function ShopPage() {
@@ -52,6 +52,17 @@ export function ShopPage() {
           />
         )}
       />
+
+      <section className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6" aria-labelledby="shop-header-explanation">
+        <h2 id="shop-header-explanation" className="sr-only">Shop visibility</h2>
+        <div className="flex items-start gap-3">
+          <span className="shrink-0 mt-0.5 text-brand">•</span>
+          <div>
+            <p className="text-sm font-semibold text-ink">{shopStatusLabels[shop.status]}</p>
+            <p className="mt-0.5 text-sm leading-5 text-muted">{shopStatusDescriptions[shop.status]}</p>
+          </div>
+        </div>
+      </section>
 
       {shop.status === 'suspended' ? (
         <p role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800">

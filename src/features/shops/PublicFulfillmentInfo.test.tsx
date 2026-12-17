@@ -31,16 +31,16 @@ describe('PublicFulfillmentInfo', () => {
     state.methods = { delivery: true, collection: true }
     render(<PublicFulfillmentInfo slug="corner-shop" />)
 
-    expect(screen.getByText('Delivery available')).toBeInTheDocument()
-    expect(screen.getByText('Collection available')).toBeInTheDocument()
+    expect(screen.getByText('Seller arranges delivery')).toBeInTheDocument()
+    expect(screen.getByText('Collect from shop')).toBeInTheDocument()
   })
 
   it('shows only the configured method', () => {
     state.methods = { delivery: false, collection: true }
     render(<PublicFulfillmentInfo slug="corner-shop" />)
 
-    expect(screen.queryByText('Delivery available')).not.toBeInTheDocument()
-    expect(screen.getByText('Collection available')).toBeInTheDocument()
+    expect(screen.queryByText('Seller arranges delivery')).not.toBeInTheDocument()
+    expect(screen.getByText('Collect from shop')).toBeInTheDocument()
   })
 
   it('renders nothing when no fulfillment is configured or data is missing', () => {

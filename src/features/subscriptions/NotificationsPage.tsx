@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -78,6 +79,7 @@ export function NotificationsPage() {
   const feed = useNotificationFeed(accountId)
   const markRead = useMarkNotificationRead(accountId)
   const orderCounts = useSellerOrderCountsAll(null, Boolean(accountId))
+  const [notifSection, setNotifSection] = useState<'active' | 'resolved' | null>(null)
 
   const items = feed.data ?? []
   const activeItems = items.filter((item) => !item.isResolved)
@@ -138,46 +140,96 @@ export function NotificationsPage() {
         </section>
       ) : null}
 
-      <section aria-label="Active notifications" className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
-        <h2 className="text-base font-semibold text-ink">
-          Active notifications{activeItems.length > 0 ? ` (${activeItems.length})` : ''}
+      {/* Active notifications - collapsible, mutually exclusive with resolved */}
+      <section
+        aria-label="Active notifications"
+        className="mb-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6"
+      >
+        <h2>
+          <button
+            type="button"
+            aria-expanded={notifSection === 'active'}
+            aria-controls="active-notifications-panel"
+            onClick={() =>
+              setNotifSection((current: 'active' | 'resolved' | null) => (current === 'active' ? null : 'active'))
+            }
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg text-left text-base font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            Active notifications{activeItems.length > 0 ? ` (${activeItems.length})` : ''}
+            <span
+              className={`shrink-0 text-muted transition-transform ${notifSection === 'active' ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            >
+              ▾
+            </span>
+          </button>
         </h2>
-        {feed.isLoading ? (
-          <p className="mt-3 text-sm text-muted">Loading your notifications…</p>
-        ) : activeItems.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Nothing needs your attention right now.</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {activeItems.map((item) => (
-              <NotificationItem
-                key={item.id}
-                item={item}
-                onMarkRead={(id) => void handleMarkRead(id)}
-                markReadPending={markRead.isPending}
-              />
-            ))}
-          </ul>
-        )}
+        <div id="active-notifications-panel" hidden={notifSection !== 'active'}>
+          <div className="mt-3">
+            {feed.isLoading ? (
+              <p className="text-sm text-muted">Loading your notifications…</p>
+            ) : activeItems.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">Nothing needs your attention right now.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {activeItems.map((item) => (
+                  <NotificationItem
+                    key={item.id}
+                    item={item}
+                    onMarkRead={(id) => void handleMarkRead(id)}
+                    markReadPending={markRead.isPending}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </section>
 
-      <section aria-label="Resolved notifications" className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6">
-        <h2 className="text-base font-semibold text-ink">Resolved notifications</h2>
-        {feed.isLoading ? (
-          <p className="mt-3 text-sm text-muted">Loading your notifications…</p>
-        ) : resolvedItems.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">No resolved notifications yet.</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {resolvedItems.map((item) => (
-              <NotificationItem
-                key={item.id}
-                item={item}
-                onMarkRead={(id) => void handleMarkRead(id)}
-                markReadPending={markRead.isPending}
-              />
-            ))}
-          </ul>
-        )}
+      {/* Resolved notifications - collapsible, mutually exclusive with active */}
+      <section
+        aria-label="Resolved notifications"
+        className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6"
+      >
+        <h2>
+          <button
+            type="button"
+            aria-expanded={notifSection === 'resolved'}
+            aria-controls="resolved-notifications-panel"
+            onClick={() =>
+              setNotifSection((current: 'active' | 'resolved' | null) => (current === 'resolved' ? null : 'resolved'))
+            }
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg text-left text-base font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            Resolved notifications{resolvedItems.length > 0 ? ` (${resolvedItems.length})` : ''}
+            <span
+              className={`shrink-0 text-muted transition-transform ${notifSection === 'resolved' ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            >
+              ▾
+            </span>
+          </button>
+        </h2>
+        <div id="resolved-notifications-panel" hidden={notifSection !== 'resolved'}>
+          <div className="mt-3">
+            {feed.isLoading ? (
+              <p className="text-sm text-muted">Loading your notifications…</p>
+            ) : resolvedItems.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">No resolved notifications yet.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {resolvedItems.map((item) => (
+                  <NotificationItem
+                    key={item.id}
+                    item={item}
+                    onMarkRead={(id) => void handleMarkRead(id)}
+                    markReadPending={markRead.isPending}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   )

@@ -26,6 +26,7 @@ export function CategoryPanel({ shopId }: { shopId: string }) {
   const [sortOrder, setSortOrder] = useState('0')
   const [error, setError] = useState<string | null>(null)
   const [deletingCategory, setDeletingCategory] = useState<ShopCategory | null>(null)
+  const [open, setOpen] = useState(true)
 
   const resetForm = () => {
     setEditing(null)
@@ -129,12 +130,23 @@ export function CategoryPanel({ shopId }: { shopId: string }) {
 
   return (
     <section className="rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6" aria-labelledby="shop-categories-heading">
-      <h2 id="shop-categories-heading" className="text-lg font-semibold text-ink">
-        Shop categories
+      <h2 className="text-lg font-semibold text-ink">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="shop-categories-panel"
+          onClick={() => setOpen((current) => !current)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <span id="shop-categories-heading">Shop categories</span>
+          <span className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true">▾</span>
+        </button>
       </h2>
-      <p className="mt-1 text-sm text-muted">
-        Categories belong to this shop only. Products keep working if a category is deactivated.
-      </p>
+
+      <div id="shop-categories-panel" hidden={!open}>
+        <p className="mt-1 text-sm text-muted">
+          Categories belong to this shop only. Products keep working if a category is deactivated.
+        </p>
 
       {categoriesQuery.isLoading ? (
         <p className="mt-4 text-sm text-muted" role="status">Loading categories…</p>
@@ -241,6 +253,8 @@ export function CategoryPanel({ shopId }: { shopId: string }) {
           ) : null}
         </div>
       </form>
+
+      </div>
 
       {deletingCategory ? (
         <ConfirmDialog

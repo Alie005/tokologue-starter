@@ -16,10 +16,14 @@ export function PublicFulfillmentInfo({ slug, tone = 'light' }: { slug: string; 
   return (
     <p className="flex flex-wrap items-center gap-2 text-xs font-semibold" aria-label="Fulfillment options">
       {methods.delivery ? (
-        <span className={`rounded-full px-2.5 py-1 ${pillClasses}`}>Delivery available</span>
+        <span className={`rounded-full px-2.5 py-1 ${pillClasses}`}>
+          Seller arranges delivery
+        </span>
       ) : null}
       {methods.collection ? (
-        <span className={`rounded-full px-2.5 py-1 ${pillClasses}`}>Collection available</span>
+        <span className={`rounded-full px-2.5 py-1 ${pillClasses}`}>
+          Collect from shop
+        </span>
       ) : null}
     </p>
   )

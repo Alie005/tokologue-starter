@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CreditCard, RefreshCw } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +10,7 @@ import {
   bundleTierForCount,
   bundleTierLabel,
   discountPercentForPeriod,
+  isFinalAttemptStatus,
   purchaseConfigError,
   retentionChargeMinor,
   retentionSelectionsFromRecord,
@@ -135,18 +136,32 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
     if (status === 'succeeded') {
       toast.success('Payment confirmed. Your plan coverage has been updated.')
       setActiveAttemptId(null)
+      setFlowMessage(null)
+      setFlowError(null)
       setShopIds([])
       setRetention({})
       void queryClient.invalidateQueries({ queryKey: ['billing-shops'] })
       void queryClient.invalidateQueries({ queryKey: ['subscription-bundles'] })
       void queryClient.invalidateQueries({ queryKey: ['payment-attempts'] })
       onSucceeded?.()
-    } else if (status === 'failed' || status === 'abandoned') {
-      setFlowError('That payment was not completed. Your plan coverage has not changed — you can try again.')
+    } else if (status === 'failed') {
+      const reason = activeAttempt.data?.failureReason
+      setFlowError(
+        reason
+          ? `Payment not completed: ${reason} Your plan coverage has not changed.`
+          : 'The payment was not completed. Your plan coverage has not changed â€” you can try again.',
+      )
+      setFlowMessage(null)
+      setActiveAttemptId(null)
+    } else if (status === 'abandoned') {
+      setFlowError(
+        'We could not confirm a final M-Pesa result for this payment. Your plan coverage has not changed. If money was deducted, check your M-Pesa message before trying again.',
+      )
+      setFlowMessage(null)
       setActiveAttemptId(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAttempt.data?.status])
+  }, [activeAttempt.data?.status, activeAttempt.data?.failureReason])
 
   function toggleShop(shopId: string) {
     setShopIds((current) => {
@@ -166,7 +181,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         shop.coverageState === 'grace' ||
         shop.coverageState === 'pending'
       ) {
-        return { eligible: false, reason: 'Already has a plan — renew it instead.' }
+        return { eligible: false, reason: 'Already has a plan â€” renew it instead.' }
       }
       return { eligible: true }
     }
@@ -251,9 +266,12 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         retentionSelections,
       })
       setActiveAttemptId(attemptId)
-      setFlowMessage('Sending payment request…')
+      setFlowMessage('Sending payment request to M-Pesa. This is not a payment confirmation yet.')
       const result = await initiateStkPush.mutateAsync(attemptId)
-      setFlowMessage(result?.message || 'Payment prompt sent. Check your phone for the M-Pesa STK Push.')
+      setFlowMessage(
+        (result?.message || 'M-Pesa prompt sent. Check your phone and enter your PIN.') +
+          ' We are waiting for M-Pesa confirmation.',
+      )
     } catch (error) {
       setFlowMessage(null)
       setFlowError(errorMessage(error, 'Could not start the payment.'))
@@ -306,7 +324,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
           <option value="">No bundle (individual shops)</option>
           {bundles.map((bundle) => (
             <option key={bundle.id} value={bundle.id}>
-              Bundle · {bundle.capacity} shops
+              Bundle Â· {bundle.capacity} shops
             </option>
           ))}
         </select>
@@ -353,8 +371,8 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
             <span className="block text-muted">
               {shopIds.length} of {tier} shops selected
               {shopIds.length === tier
-                ? '. These shops will be covered — please confirm they are the right ones.'
-                : ` — the ${tier - shopIds.length} unused ${
+                ? '. These shops will be covered â€” please confirm they are the right ones.'
+                : ` â€” the ${tier - shopIds.length} unused ${
                     tier - shopIds.length === 1 ? 'slot is' : 'slots are'
                   } charged at KES 250 per month.`}
             </span>
@@ -426,8 +444,8 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
                     {Array.from({ length: RETENTION_MAX_MONTHS }, (_, index) => index + 1).map((value) => (
                       <option key={value} value={value}>
                         {value === 1
-                          ? '1 month — FREE'
-                          : `${value} months — ${formatKes(retentionChargeMinor(value) ?? 0)}`}
+                          ? '1 month â€” FREE'
+                          : `${value} months â€” ${formatKes(retentionChargeMinor(value) ?? 0)}`}
                       </option>
                     ))}
                   </select>
@@ -453,7 +471,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
       <div className="rounded-xl bg-canvas px-4 py-3 text-sm text-muted" role="status">
         <p>
           Shop subscription:{' '}
-          <strong className="text-ink">pro-rata for the rest of the bundle period</strong> — the exact
+          <strong className="text-ink">pro-rata for the rest of the bundle period</strong> â€” the exact
           amount is confirmed when the payment prompt is created.
         </p>
         <p className="mt-1">
@@ -468,7 +486,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
             <tr className="border-b border-line">
               <th scope="row" className="px-4 py-3 text-left font-medium text-muted">Shop subscription</th>
               <td className="px-4 py-3 text-right text-ink">
-                {quote.data ? formatKes(quote.data.baseMinor) : '…'}
+                {quote.data ? formatKes(quote.data.baseMinor) : 'â€¦'}
                 {quote.data && quote.data.unusedSlots > 0 ? (
                   <span className="block text-xs text-muted">
                     includes {quote.data.unusedSlots} unused bundle{' '}
@@ -482,7 +500,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
                 Subscription discount{quote.data && quote.data.discountPercent > 0 ? ` (${quote.data.discountPercent}%)` : ''}
               </th>
               <td className="px-4 py-3 text-right text-ink">
-                {quote.data && quote.data.discountMinor > 0 ? `−${formatKes(quote.data.discountMinor)}` : formatKes(0)}
+                {quote.data && quote.data.discountMinor > 0 ? `âˆ’${formatKes(quote.data.discountMinor)}` : formatKes(0)}
               </td>
             </tr>
             <tr className="border-b border-line">
@@ -492,7 +510,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
             <tr>
               <th scope="row" className="bg-canvas px-4 py-3 text-left font-semibold text-ink">Total payable</th>
               <td className="bg-canvas px-4 py-3 text-right font-semibold text-ink">
-                {quote.data ? formatKes(quote.data.totalMinor) : '…'}
+                {quote.data ? formatKes(quote.data.totalMinor) : 'â€¦'}
               </td>
             </tr>
           </tbody>
@@ -520,11 +538,15 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
       </label>
       {flowMessage ? <p role="status" className="mt-3 text-sm font-medium text-green-700">{flowMessage}</p> : null}
       {flowError ? <p role="alert" className="mt-3 text-sm font-medium text-red-700">{flowError}</p> : null}
-      {activeAttempt.data ? (
-        <p role="status" className="mt-2 text-sm text-muted">
-          Payment status: <strong className="text-ink">{activeAttempt.data.status}</strong>
-          {activeAttempt.data.status === 'initiated' ? ' — waiting for M-Pesa confirmation…' : ''}
-        </p>
+      {activeAttempt.data && !isFinalAttemptStatus(activeAttempt.data.status) ? (
+        <div role="status" className="mt-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm text-ink">
+          <p className="font-medium">Payment status: {activeAttempt.data.status}</p>
+          <p className="mt-1 text-muted">
+            {activeAttempt.pollWindowElapsed
+              ? "Your payment is still awaiting M-Pesa confirmation. We'll continue checking automatically in the background. You can return later or refresh to check its status."
+              : 'Waiting for M-Pesa confirmation. This can take a moment after you enter your PIN.'}
+          </p>
+        </div>
       ) : null}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button
@@ -532,10 +554,10 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
           pendingLabel="Sending prompt…"
           onClick={() => void startPayment()}
           disabledReason={configError ?? undefined}
-          disabled={Boolean(configError) || Boolean(activeAttemptId)}
+          disabled={Boolean(configError) || (Boolean(activeAttemptId) && !isFinalAttemptStatus(activeAttempt.data?.status ?? ''))}
         >
           <CreditCard size={17} aria-hidden="true" className="mr-2" />
-          Preview and pay
+          {activeAttemptId && !isFinalAttemptStatus(activeAttempt.data?.status ?? '') ? 'Payment in progress' : 'Preview and pay'}
         </Button>
         {activeAttemptId ? (
           <Button variant="tertiary" onClick={() => void activeAttempt.refetch()}>
@@ -545,14 +567,14 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
       </div>
       <p className="mt-2 text-sm text-muted">
         You will get an M-Pesa STK Push prompt on this phone. Coverage starts only after M-Pesa confirms
-        the payment.
+        the payment. Do not start another payment for the same purchase unless this one shows a final failed or cancelled result.
       </p>
     </div>
   )
 
   const previewSection = (
     <div className="space-y-5">
-      <p className="text-sm font-semibold text-ink">Final preview — check everything, then pay</p>
+      <p className="text-sm font-semibold text-ink">Final preview â€” check everything, then pay</p>
       {mode === 'purchase' ? arrangementSection : null}
       {shopsSection}
       {tierSection}
@@ -631,3 +653,5 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
     </div>
   )
 }
+
+

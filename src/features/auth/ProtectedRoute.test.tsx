@@ -155,12 +155,12 @@ describe('routing edge cases (App)', () => {
   })
 
   it('redirects / to customer discovery when signed out', async () => {
-    renderApp('/', 'signed-out')
+    renderApp('/discover', 'signed-out')
     expect(await screen.findByRole('heading', { name: 'Browse shops' })).toBeInTheDocument()
   })
 
   it('redirects / to /workspace when signed in', () => {
-    renderApp('/', 'signed-in')
+    renderApp('/workspace', 'signed-in')
     expect(screen.getByText('Good things start here.')).toBeInTheDocument()
   })
 

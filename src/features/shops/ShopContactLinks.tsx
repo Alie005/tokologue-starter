@@ -22,9 +22,9 @@ export function ShopContactLinks({ shop, heading = 'Contact this shop' }: { shop
   if (links.length === 0) return null
 
   return (
-    <div>
+    <div className="flex flex-col items-center">
       <h2 className="mb-3 text-sm font-semibold text-ink">{heading}</h2>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         {links.map(({ key, label, href }) => {
           const Icon = FIELD_ICONS[key]
           return (

@@ -29,15 +29,13 @@ export function StorefrontLayout() {
             Tokologue
           </Link>
 
-          <nav aria-label="Customer" className="order-3 flex w-full items-center gap-1 sm:order-none sm:ml-4 sm:w-auto">
-            <NavLink
-              to="/discover"
-              aria-current={isDiscoverPath ? 'page' : undefined}
-              className={discoveryLinkClass(isDiscoverPath)}
-            >
-              Discover shops
-            </NavLink>
-          </nav>
+          {!isDiscoverPath ? (
+            <nav aria-label="Customer" className="order-3 flex w-full items-center gap-1 sm:order-none sm:ml-4 sm:w-auto">
+              <NavLink to="/discover" className={discoveryLinkClass(false)}>
+                Discover shops
+              </NavLink>
+            </nav>
+          ) : null}
 
           <div className="ml-auto flex items-center gap-2">
             <Link

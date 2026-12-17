@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
-import { ArrowRight, Check, Copy, Share2 } from 'lucide-react'
+import { ArrowRight, Check, Copy } from 'lucide-react'
 import { useToast } from '../../components/feedback/toast-context'
 import { shopStatusDescriptions, shopStatusLabels } from '../../lib/copy'
 import { StatusBadge } from '../../components/ui/StatusBadge'
@@ -21,7 +21,6 @@ export function ShopOverviewTab() {
 
   const publicUrl = buildPublicShopUrl(shop.slug)
   const productCount = catalogueQuery.data?.totalCount ?? 0
-  const canShare = 'share' in navigator && typeof navigator.share === 'function'
 
   const copyLink = async () => {
     try {
@@ -32,19 +31,6 @@ export function ShopOverviewTab() {
     }
   }
 
-  const shareLink = async () => {
-    if (!navigator.share) {
-      await copyLink()
-      return
-    }
-    try {
-      await navigator.share({ title: shop.name, url: publicUrl })
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        await copyLink()
-      }
-    }
-  }
 
   return (
     <div className="space-y-6">
@@ -91,15 +77,6 @@ export function ShopOverviewTab() {
           >
             <Copy size={16} aria-hidden="true" /> Copy link
           </button>
-          {canShare ? (
-            <button
-              type="button"
-              onClick={() => void shareLink()}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-            >
-              <Share2 size={16} aria-hidden="true" /> Share
-            </button>
-          ) : null}
           <a
             href={publicUrl}
             target="_blank"

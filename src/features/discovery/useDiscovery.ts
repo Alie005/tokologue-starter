@@ -47,29 +47,47 @@ function mapDiscoveryShop(raw: RawDiscoveryShop): DiscoveryShop {
 }
 
 export function useDiscoveryShops(filters: DiscoveryShopsFilters = {}) {
-  const page = filters.page ?? 0
   const pageSize = filters.pageSize ?? 24
   const search = filters.search?.trim() ?? ''
 
   return useQuery({
-    queryKey: ['discovery-shops', search, page, pageSize],
+    queryKey: ['discovery-shops', search, pageSize],
     enabled: Boolean(supabase) && filters.enabled !== false,
     queryFn: async (): Promise<DiscoveryShopsResult> => {
       if (!supabase) {
         throw new Error('Supabase is not configured.')
       }
 
-      const { data, error } = await supabase.rpc('list_discovery_shops', {
-        p_search: search ? search : null,
-        p_limit: pageSize,
-        p_offset: page * pageSize,
-      })
-      if (error) throw error
+      const rows: RawDiscoveryShop[] = []
+      let totalCount = 0
+      let offset = 0
+      while (true) {
+        const { data, error } = await supabase.rpc('list_discovery_shops', {
+          p_search: search ? search : null,
+          p_limit: pageSize,
+          p_offset: offset,
+        })
+        if (error) throw error
 
-      const rows = (data as RawDiscoveryShop[] | null) ?? []
+        const batch = (data as RawDiscoveryShop[] | null) ?? []
+        if (offset === 0 && batch.length > 0) {
+          totalCount = Number(batch[0].total_count)
+        }
+        if (batch.length === 0) break
+        rows.push(...batch)
+        if (rows.length >= totalCount) break
+        offset += batch.length
+      }
+
+      const shops = rows
+        .map(mapDiscoveryShop)
+        .sort((left, right) =>
+          left.name.localeCompare(right.name, undefined, { sensitivity: 'base' })
+          || left.slug.localeCompare(right.slug),
+        )
       return {
-        shops: rows.map(mapDiscoveryShop),
-        totalCount: rows.length > 0 ? Number(rows[0].total_count) : 0,
+        shops,
+        totalCount,
       }
     },
   })

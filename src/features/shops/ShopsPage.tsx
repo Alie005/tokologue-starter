@@ -38,6 +38,16 @@ function ShopCard({ shop }: { shop: ShopRecord }) {
 
   return (
     <li className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 shadow-soft">
+      {shop.fulfillmentMethods && (shop.fulfillmentMethods.collection || shop.fulfillmentMethods.delivery) ? (
+        <ul aria-label="Fulfillment methods" className="mb-3 flex flex-wrap gap-1.5">
+          {shop.fulfillmentMethods.collection ? (
+            <li className="rounded-full border border-line bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-dark">Collection</li>
+          ) : null}
+          {shop.fulfillmentMethods.delivery ? (
+            <li className="rounded-full border border-line bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-dark">Delivery</li>
+          ) : null}
+        </ul>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
           <Link

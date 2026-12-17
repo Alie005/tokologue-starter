@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Check, Copy, MessageCircle, Share2 } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { PublicShopProducts } from '../products/PublicShopProducts'
 import { shopContactLinks, ShopContactLinks } from './ShopContactLinks'
@@ -12,39 +12,26 @@ export function PublicShopPage() {
   const shopQuery = usePublicShop(slug)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const publicUrl = slug ? buildPublicShopUrl(slug) : ''
-  const canShare = 'share' in navigator && typeof navigator.share === 'function'
   const shop = shopQuery.data ?? null
   const isTemporarilyClosed = shop?.status === 'temporarily_closed'
   const isExpired = Boolean(shop?.isExpired)
   const cannotAcceptOrders = isTemporarilyClosed || isExpired
-  const whatsappLink = shop && !cannotAcceptOrders ? shopContactLinks(shop).find((link) => link.key === 'whatsapp') ?? null : null
-  const shopInitial = (shop?.name ?? 'S').trim().charAt(0).toUpperCase() || 'S'
-  const iconButtonClasses =
-    'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
+  const hasContactLinks = shop && !cannotAcceptOrders && shopContactLinks(shop).length > 0
+
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+  }, [])
 
   async function copyUrl() {
     try {
       await navigator.clipboard.writeText(publicUrl)
       setCopyStatus('copied')
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopyStatus('idle'), 2200)
     } catch {
       setCopyStatus('error')
-    }
-  }
-
-  async function shareUrl() {
-    if (!navigator.share) {
-      setCopyStatus('error')
-      return
-    }
-    try {
-      await navigator.share({
-        title: shopQuery.data?.name ?? 'Tokologue shop',
-        url: publicUrl,
-      })
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        setCopyStatus('error')
-      }
     }
   }
 
@@ -89,39 +76,6 @@ export function PublicShopPage() {
 
   return (
     <div>
-      <div className="sticky top-0 z-30 -mx-5 mb-5 border-b border-line bg-white/95 px-5 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur md:-mx-9 md:px-9">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-dark" aria-hidden="true">
-            {shopInitial}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-ink">{shop.name}</p>
-            {shop.description ? (
-              <p className="hidden truncate text-xs text-muted md:block">{shop.description.split('\n')[0]}</p>
-            ) : null}
-          </div>
-          {whatsappLink ? (
-            <a
-              href={whatsappLink.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Chat with ${shop.name} on WhatsApp`}
-              className={iconButtonClasses}
-            >
-              <MessageCircle size={18} aria-hidden="true" />
-            </a>
-          ) : null}
-          <button type="button" onClick={copyUrl} aria-label="Copy shop URL" className={iconButtonClasses}>
-            {copyStatus === 'copied' ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
-          </button>
-          {canShare ? (
-            <button type="button" onClick={shareUrl} aria-label="Share shop" className={iconButtonClasses}>
-              <Share2 size={18} aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-      </div>
-
       <header className="overflow-hidden rounded-2xl border border-line bg-brand px-6 py-8 text-white shadow-soft md:px-8">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
@@ -153,9 +107,9 @@ export function PublicShopPage() {
         </p>
       ) : null}
 
-      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        {cannotAcceptOrders ? <span /> : <ShopContactLinks shop={shop} />}
-        <div className="shrink-0">
+      <div className="mt-6 flex flex-col items-center gap-4">
+        {hasContactLinks ? <ShopContactLinks shop={shop} /> : null}
+        <div className="w-full max-w-2xl">
           <label className="sr-only" htmlFor="public-shop-url">Public shop URL</label>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -174,15 +128,6 @@ export function PublicShopPage() {
               {copyStatus === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
               Copy URL
             </button>
-            {canShare ? (
-              <button
-                type="button"
-                onClick={shareUrl}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-              >
-                <Share2 size={16} aria-hidden="true" /> Share
-              </button>
-            ) : null}
           </div>
           {copyStatus === 'copied' ? (
             <p role="status" className="mt-2 text-xs font-medium text-green-700">Shop URL copied.</p>

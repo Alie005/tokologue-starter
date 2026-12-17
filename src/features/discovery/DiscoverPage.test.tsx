@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   isError: false,
   error: null as unknown,
   lastShopFilters: null as Record<string, unknown> | null,
+  fulfillmentMethods: null as { delivery: boolean; collection: boolean } | null,
 }))
 
 vi.mock('./useDiscovery', () => ({
@@ -26,6 +27,12 @@ vi.mock('./useDiscovery', () => ({
       isFetching: false,
     }
   },
+}))
+
+vi.mock('../checkout/useCheckout', () => ({
+  usePublicShopCheckoutInfo: () => ({
+    data: state.fulfillmentMethods ? { fulfillmentMethods: state.fulfillmentMethods } : undefined,
+  }),
 }))
 
 const cornerShop: DiscoveryShop = {
@@ -45,6 +52,7 @@ beforeEach(() => {
   state.isError = false
   state.error = null
   state.lastShopFilters = null
+  state.fulfillmentMethods = null
 })
 
 function renderPage(path = '/discover') {
@@ -62,13 +70,13 @@ describe('DiscoverPage', () => {
 
     renderPage('/discover?q=corner')
 
-    expect(state.lastShopFilters).toMatchObject({
-      search: 'corner',
-      page: 0,
-    })
+    expect(state.lastShopFilters).toMatchObject({ search: 'corner', pageSize: 24 })
     expect(screen.getByLabelText('Search shops')).toHaveValue('corner')
+    expect(screen.queryByText('Browse tools')).not.toBeInTheDocument()
+    expect(document.querySelector('details')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Corner Shop' })).toBeInTheDocument()
     expect(screen.getByText('3 products')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Fulfillment methods' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Visit shop' })).toHaveAttribute(
       'href',
       '/shop/corner-shop',
@@ -116,16 +124,38 @@ describe('DiscoverPage', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
-  it('collapses browse tools by default and opens them when a search is active', () => {
+  it('shows fulfilment methods from the public shop configuration', () => {
+    state.shops = [cornerShop]
+    state.shopsTotalCount = 1
+    state.fulfillmentMethods = { collection: true, delivery: true }
+
     renderPage('/discover')
 
-    expect(screen.getByText('Browse tools').closest('details')?.open).toBe(false)
+    expect(screen.getByText('Collection')).toBeInTheDocument()
+    expect(screen.getByText('Delivery')).toBeInTheDocument()
   })
 
-  it('opens browse tools on load when the URL carries a search', () => {
-    renderPage('/discover?q=corner')
+  it('paginates sorted results and resets to the first page after searching', async () => {
+    const user = userEvent.setup()
+    state.shops = Array.from({ length: 25 }, (_, index) => ({
+      ...cornerShop,
+      slug: `shop-${index + 1}`,
+      name: `Shop ${String(index + 1).padStart(2, '0')}`,
+    }))
+    state.shopsTotalCount = state.shops.length
 
-    expect(screen.getByText('Browse tools').closest('details')?.open).toBe(true)
+    renderPage('/discover')
+
+    const results = within(screen.getByRole('region', { name: 'Shop results and pagination' }))
+    await user.click(results.getByRole('button', { name: 'Next' }))
+    expect(results.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(results.getByRole('heading', { name: 'Shop 25' })).toBeInTheDocument()
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search shops' }), 'new search')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+
+    await waitFor(() => expect(results.getByText('Page 1 of 2')).toBeInTheDocument())
+    expect(state.lastShopFilters).toMatchObject({ search: 'new search', pageSize: 24 })
   })
 
   it('submits shop search into the URL', async () => {

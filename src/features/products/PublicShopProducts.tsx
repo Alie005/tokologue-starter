@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ImageOff, LayoutGrid, LayoutList, Search } from 'lucide-react'
-import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
+import { errorClasses, inputClasses } from '../auth/styles'
 import { catalogueSortOptions } from './catalogue'
 import { CataloguePagination } from './CataloguePagination'
 import { formatKes } from './money'
@@ -56,7 +56,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
 
       <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
         <div>
-          <label className={labelClasses} htmlFor="public-product-search">Search products</label>
+          <label className="sr-only" htmlFor="public-product-search">Search products</label>
           <div className="relative">
             <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
@@ -70,7 +70,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           </div>
         </div>
         <div>
-          <label className={labelClasses} htmlFor="public-product-sort">Sort by</label>
+          <label className="sr-only" htmlFor="public-product-sort">Sort by</label>
           <select
             id="public-product-sort"
             className={inputClasses}
@@ -83,7 +83,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           </select>
         </div>
         <div>
-          <label className={labelClasses} htmlFor="public-product-category">Category</label>
+          <label className="sr-only" htmlFor="public-product-category">Category</label>
           <select
             id="public-product-category"
             className={inputClasses}
@@ -129,6 +129,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
         </div>
       </div>
 
+      <div className="mt-4 rounded-2xl border border-line p-4 sm:p-5" aria-label="Product results and pagination">
       {catalogueQuery.isError ? (
         <p role="alert" className={`${errorClasses} mt-4`}>
           {getProductErrorMessage(catalogueQuery.error, 'Products could not be loaded.')}
@@ -146,13 +147,13 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           ))}
         </div>
       ) : products.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-canvas px-4 py-6 text-sm text-muted">
+        <p className="rounded-xl bg-canvas px-4 py-6 text-sm text-muted">
           {search.trim() || platformCategoryId
             ? 'No products match your search in this shop.'
             : 'This shop has no published products yet.'}
         </p>
       ) : view === 'grid' ? (
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           {products.map((product) => {
             const imageUrl = product.primaryImagePath
               ? imageUrlsQuery.data?.[product.primaryImagePath]
@@ -191,7 +192,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           })}
         </ul>
       ) : (
-        <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-white shadow-soft">
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-white shadow-soft">
           {products.map((product) => {
             const imageUrl = product.primaryImagePath
               ? imageUrlsQuery.data?.[product.primaryImagePath]
@@ -236,6 +237,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           onNext={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
         />
       ) : null}
+      </div>
     </section>
   )
 }

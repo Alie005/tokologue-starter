@@ -82,7 +82,7 @@ describe('PublicShopPage', () => {
     expect(usePublicShop).toHaveBeenCalledWith('corner-shop')
     expect(screen.getByRole('heading', { name: 'Corner Shop' })).toBeInTheDocument()
     expect(screen.getAllByText('A neighborhood shop').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByRole('button', { name: 'Copy shop URL' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy URL' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Instagram' })).toHaveAttribute(
       'href',
       'https://instagram.com/corner',
@@ -183,42 +183,15 @@ it('copies the complete public URL', async () => {
     )
   })
 
-  it('uses the native share action when available', async () => {
-    const user = userEvent.setup()
+  it('keeps the public URL available for copying', () => {
     shopState.data = {
       name: 'Corner Shop',
       slug: 'corner-shop',
       description: null,
       socialLinks: {},
     }
-    const share = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'share', {
-      configurable: true,
-      value: share,
-    })
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: 'Share' }))
-    expect(share).toHaveBeenCalledWith({
-      title: 'Corner Shop',
-      url: expect.stringContaining('/shop/corner-shop'),
-    })
-  })
-
-  it('keeps the public URL available as a manual fallback when native sharing is unavailable', () => {
-    shopState.data = {
-      name: 'Corner Shop',
-      slug: 'corner-shop',
-      description: null,
-      socialLinks: {},
-    }
-    Object.defineProperty(navigator, 'share', {
-      configurable: true,
-      value: undefined,
-    })
-    renderPage()
-
-    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Public shop URL' })).toHaveValue(
       `${window.location.origin}/shop/corner-shop`,
     )

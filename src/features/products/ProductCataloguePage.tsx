@@ -356,6 +356,7 @@ export function ProductCataloguePage() {
                 page={page}
                 totalPages={totalPages}
                 isFetching={catalogueQuery.isFetching}
+                showPageIndicator={true}
                 onPrevious={() => setPage((current) => Math.max(0, current - 1))}
                 onNext={() => setPage((current) => current + 1)}
               />

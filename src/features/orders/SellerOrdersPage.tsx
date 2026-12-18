@@ -331,6 +331,7 @@ export function SellerOrdersPage() {
                 page={page}
                 totalPages={totalPages}
                 isFetching={ordersQuery.isFetching}
+                showPageIndicator={true}
                 onPrevious={() => updateParams({ page: page > 0 ? String(page - 1) : null })}
                 onNext={() => updateParams({ page: String(page + 1) })}
               />

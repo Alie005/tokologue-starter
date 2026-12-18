@@ -64,18 +64,18 @@ function renderPage(path = '/discover') {
 }
 
 describe('DiscoverPage', () => {
-  it('renders published shops with visit links and product counts', () => {
+  it('renders published shops with visit links without product counts', () => {
     state.shops = [cornerShop]
     state.shopsTotalCount = 1
 
     renderPage('/discover?q=corner')
 
-    expect(state.lastShopFilters).toMatchObject({ search: 'corner', pageSize: 24 })
+    expect(state.lastShopFilters).toMatchObject({ search: 'corner', pageSize: 20 })
     expect(screen.getByLabelText('Search shops')).toHaveValue('corner')
     expect(screen.queryByText('Browse tools')).not.toBeInTheDocument()
     expect(document.querySelector('details')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Corner Shop' })).toBeInTheDocument()
-    expect(screen.getByText('3 products')).toBeInTheDocument()
+    expect(screen.queryByText('3 products')).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Fulfillment methods' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Visit shop' })).toHaveAttribute(
       'href',
@@ -155,7 +155,7 @@ describe('DiscoverPage', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }))
 
     await waitFor(() => expect(results.getByText('Page 1 of 2')).toBeInTheDocument())
-    expect(state.lastShopFilters).toMatchObject({ search: 'new search', pageSize: 24 })
+    expect(state.lastShopFilters).toMatchObject({ search: 'new search', pageSize: 20 })
   })
 
   it('submits shop search into the URL', async () => {

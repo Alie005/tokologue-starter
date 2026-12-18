@@ -13,7 +13,7 @@ import { usePublicCatalogue, useSignedImageUrls } from './useProducts'
 import { publicProductPath } from '../shops/publicShopUrl'
 import type { CatalogueSort } from './types'
 
-const PAGE_SIZE = 24
+const PAGE_SIZE = 20
 
 export function PublicShopProducts({ slug }: { slug: string }) {
   const [search, setSearch] = useState('')
@@ -104,7 +104,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
       <div className="mt-3 flex items-center justify-between">
         <p className="text-sm text-muted">
           {catalogueQuery.isLoading
-            ? 'Loading productsâ€¦'
+            ? 'Loading products…'
             : totalCount === 1
               ? '1 product'
               : `${totalCount} products`}
@@ -135,7 +135,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
           {getProductErrorMessage(catalogueQuery.error, 'Products could not be loaded.')}
         </p>
       ) : catalogueQuery.isLoading ? (
-        <div role="status" aria-label="Loading products" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <div role="status" aria-label="Loading products" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[0, 1, 2, 3].map((index) => (
             <div key={index} aria-hidden="true" className="overflow-hidden rounded-2xl border border-line bg-white shadow-soft">
               <div className="aspect-[4/3] animate-tk-pulse bg-line" />
@@ -153,7 +153,7 @@ export function PublicShopProducts({ slug }: { slug: string }) {
             : 'This shop has no published products yet.'}
         </p>
       ) : view === 'grid' ? (
-        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {products.map((product) => {
             const imageUrl = product.primaryImagePath
               ? imageUrlsQuery.data?.[product.primaryImagePath]

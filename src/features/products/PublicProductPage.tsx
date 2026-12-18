@@ -4,10 +4,10 @@ import { Check, Copy, ImageOff, ShoppingBag } from 'lucide-react'
 import { errorClasses } from '../auth/styles'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { useCart } from '../cart/cartContext'
-import { ShopContactLinks } from '../shops/ShopContactLinks'
 import { buildPublicProductUrl } from '../shops/publicShopUrl'
 import { PublicFulfillmentInfo } from '../shops/PublicFulfillmentInfo'
 import { usePublicShop } from '../shops/useShops'
+import { CataloguePagination } from './CataloguePagination'
 import { formatKes } from './money'
 import { publicAvailabilityLabel } from './inventory'
 import { usePublicAvailability } from './useInventory'
@@ -44,6 +44,8 @@ export function PublicProductPage() {
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
   const [failedImagePaths, setFailedImagePaths] = useState<ReadonlySet<string>>(new Set())
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
+  const [optionPage, setOptionPage] = useState(0)
+  const OPTION_PAGE_SIZE = 3
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const productUrl = buildPublicProductUrl(slug, productId)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -313,48 +315,68 @@ export function PublicProductPage() {
               {getProductErrorMessage(variantsQuery.error, 'Product options could not be loaded.')}
             </p>
           ) : variants.length > 0 ? (
-            <fieldset className="mt-6">
-              <legend className="text-sm font-semibold text-ink">Options</legend>
-              <div className="mt-2 space-y-2">
-                {variants.map((variant) => {
-                  const isSelected = selectedVariantId === variant.id
-                  const variantPrice = variant.priceMinor ?? product.priceMinor
-                  return (
-                    <label
-                      key={variant.id}
-                      className={`flex min-h-11 cursor-pointer items-start justify-between gap-3 rounded-xl border px-4 py-3 transition ${isSelected ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'}`}
-                    >
-                      <span className="flex min-w-0 items-start gap-3">
-                        <input
-                          type="radio"
-                          name="product-variant"
-                          className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
-                          checked={isSelected}
-                          onChange={() => setSelectedVariantId(variant.id)}
-                        />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium text-ink">{variant.name}</span>
-                          <span className="block text-xs text-muted">
-                            {Object.entries(variant.attributes).map(([key, value]) => `${key}: ${value}`).join(' · ')}
-                          </span>
-                          {(() => {
-                            const label = publicAvailabilityLabel(
-                              availabilityRows.find((row) => row.variantId === variant.id),
-                            )
-                            return label ? (
-                              <span className={`block text-xs font-medium ${label === 'Out of stock' ? 'text-red-700' : 'text-green-700'}`}>
-                                {label}
-                              </span>
-                            ) : null
-                          })()}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-semibold text-ink">{formatKes(variantPrice)}</span>
-                    </label>
-                  )
-                })}
+            <div className="mt-6 rounded-2xl border border-line bg-white p-4 sm:p-5" aria-label="Product options and pagination">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-ink">
+                  {variants.length === 1 ? '1 option' : `${variants.length} options`}
+                </h2>
+                {Math.ceil(variants.length / OPTION_PAGE_SIZE) > 1 ? (
+                  <p className="text-sm text-muted" role="status">
+                    Page {optionPage + 1} of {Math.ceil(variants.length / OPTION_PAGE_SIZE)}
+                  </p>
+                ) : null}
               </div>
-            </fieldset>
+              <fieldset>
+                <legend className="sr-only">Options</legend>
+                <div className="grid grid-cols-1 gap-2">
+                  {variants.slice(optionPage * OPTION_PAGE_SIZE, (optionPage + 1) * OPTION_PAGE_SIZE).map((variant) => {
+                    const isSelected = selectedVariantId === variant.id
+                    const variantPrice = variant.priceMinor ?? product.priceMinor
+                    return (
+                      <label
+                        key={variant.id}
+                        className={`flex min-h-11 cursor-pointer items-start justify-between gap-3 rounded-xl border px-4 py-3 transition ${isSelected ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'}`}
+                      >
+                        <span className="flex min-w-0 items-start gap-3">
+                          <input
+                            type="radio"
+                            name="product-variant"
+                            className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
+                            checked={isSelected}
+                            onChange={() => setSelectedVariantId(variant.id)}
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-ink">{variant.name}</span>
+                            <span className="block text-xs text-muted">
+                              {Object.entries(variant.attributes).map(([key, value]) => `${key}: ${value}`).join(' · ')}
+                            </span>
+                            {(() => {
+                              const label = publicAvailabilityLabel(
+                                availabilityRows.find((row) => row.variantId === variant.id),
+                              )
+                              return label ? (
+                                <span className={`block text-xs font-medium ${label === 'Out of stock' ? 'text-red-700' : 'text-green-700'}`}>
+                                  {label}
+                                </span>
+                              ) : null
+                            })()}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold text-ink">{formatKes(variantPrice)}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+              {Math.ceil(variants.length / OPTION_PAGE_SIZE) > 1 ? (
+                <CataloguePagination
+                  page={optionPage}
+                  totalPages={Math.ceil(variants.length / OPTION_PAGE_SIZE)}
+                  onPrevious={() => setOptionPage((c) => Math.max(0, c - 1))}
+                  onNext={() => setOptionPage((c) => Math.min(Math.ceil(variants.length / OPTION_PAGE_SIZE) - 1, c + 1))}
+                />
+              ) : null}
+            </div>
           ) : null}
 
           <p className="mt-6 border-t border-line pt-4 text-xs leading-5 text-muted">
@@ -387,11 +409,7 @@ export function PublicProductPage() {
         </section>
       </div>
 
-      {shop && !cannotAcceptOrders ? (
-        <div className="mt-6 rounded-2xl border border-line bg-white p-6 shadow-soft">
-          <ShopContactLinks shop={shop} />
-        </div>
-      ) : null}
+
 
       {moreProducts.length > 0 ? (
         <section className="mt-8" aria-labelledby="more-from-shop-heading">

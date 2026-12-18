@@ -77,20 +77,51 @@ export function PublicShopPage() {
   return (
     <div>
       <header className="overflow-hidden rounded-2xl border border-line bg-brand px-6 py-8 text-white shadow-soft md:px-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
-          {isTemporarilyClosed ? (
-            <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-dark">
-              Temporarily closed
-            </span>
-          ) : null}
-          {isExpired ? (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-900">
-              Not accepting orders
-            </span>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/70">Tokologue shop</p>
+            {isTemporarilyClosed ? (
+              <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-dark">
+                Temporarily closed
+              </span>
+            ) : null}
+            {isExpired ? (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-900">
+                Not accepting orders
+              </span>
+            ) : null}
+          </div>
+          <div className="w-full sm:w-auto">
+            <label className="sr-only" htmlFor="public-shop-url">Public shop URL</label>
+            <div className="flex items-center gap-2">
+              <input
+                id="public-shop-url"
+                aria-label="Public shop URL"
+                readOnly
+                value={publicUrl}
+                onFocus={(event) => event.currentTarget.select()}
+                className="w-full min-w-0 flex-[1_1_12rem] rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-xs text-white placeholder-white/70 sm:w-56"
+              />
+              <button
+                type="button"
+                onClick={copyUrl}
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
+              >
+                {copyStatus === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                Copy URL
+              </button>
+            </div>
+            {copyStatus === 'copied' ? (
+              <p role="status" className="mt-1 text-[11px] font-medium text-white">Shop URL copied.</p>
+            ) : null}
+            {copyStatus === 'error' ? (
+              <p role="alert" className="mt-1 text-[11px] text-amber-200">
+                Select the URL above to copy it manually.
+              </p>
+            ) : null}
+          </div>
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">{shop.name}</h1>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">{shop.name}</h1>
         {shop.description ? (
           <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-white/85">{shop.description}</p>
         ) : null}
@@ -107,38 +138,11 @@ export function PublicShopPage() {
         </p>
       ) : null}
 
-      <div className="mt-6 flex flex-col items-center gap-4">
-        {hasContactLinks ? <ShopContactLinks shop={shop} /> : null}
-        <div className="w-full max-w-2xl">
-          <label className="sr-only" htmlFor="public-shop-url">Public shop URL</label>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              id="public-shop-url"
-              aria-label="Public shop URL"
-              readOnly
-              value={publicUrl}
-              onFocus={(event) => event.currentTarget.select()}
-              className="w-full min-w-0 flex-[1_1_13rem] rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink sm:w-64 sm:flex-none sm:text-xs"
-            />
-            <button
-              type="button"
-              onClick={copyUrl}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-            >
-              {copyStatus === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-              Copy URL
-            </button>
-          </div>
-          {copyStatus === 'copied' ? (
-            <p role="status" className="mt-2 text-xs font-medium text-green-700">Shop URL copied.</p>
-          ) : null}
-          {copyStatus === 'error' ? (
-            <p role="alert" className="mt-2 text-xs text-red-700">
-              Copy or share is unavailable. Select the URL above to copy it manually.
-            </p>
-          ) : null}
+      {hasContactLinks ? (
+        <div className="mt-6 flex flex-col items-center gap-4">
+          <ShopContactLinks shop={shop} />
         </div>
-      </div>
+      ) : null}
 
       <PublicShopProducts slug={slug} />
     </div>

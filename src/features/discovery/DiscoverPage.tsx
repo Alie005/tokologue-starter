@@ -8,7 +8,7 @@ import { CataloguePagination } from '../products/CataloguePagination'
 import { publicShopPath } from '../shops/publicShopUrl'
 import { useDiscoveryShops, type DiscoveryShop } from './useDiscovery'
 
-const PAGE_SIZE = 24
+const PAGE_SIZE = 20
 
 function parsePage(value: string | null): number {
   const parsed = Number.parseInt(value ?? '0', 10)
@@ -113,15 +113,22 @@ export function DiscoverPage() {
                 ? '1 shop'
                 : `${totalCount} shops`}
           </p>
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline"
-            >
-              Clear search and filters
-            </button>
-          ) : null}
+          <div className="flex items-center gap-3">
+            {!shopsQuery.isLoading && !shopsQuery.isError && totalPages > 1 ? (
+              <p className="text-sm text-muted" role="status">
+                Page {page + 1} of {totalPages}
+              </p>
+            ) : null}
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline"
+              >
+                Clear search and filters
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {shopsQuery.isError ? (
@@ -143,7 +150,7 @@ export function DiscoverPage() {
           <div
             role="status"
             aria-label="Loading shops"
-            className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           >
             {[0, 1, 2, 3].map((index) => (
               <div
@@ -164,7 +171,7 @@ export function DiscoverPage() {
             {query.trim() ? 'No published shops match your search.' : 'No published shops are available yet.'}
           </p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {pageShops.map((shop) => <DiscoveryShopCard key={shop.slug} shop={shop} />)}
           </ul>
         )}
@@ -209,11 +216,8 @@ function DiscoveryShopCard({ shop }: { shop: DiscoveryShop }) {
           </h2>
         </div>
         {shop.description ? (
-          <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted">{shop.description}</p>
+          <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted">{shop.description}</p>
         ) : null}
-        <p className="mt-3 text-xs font-medium text-muted">
-          {shop.productCount === 1 ? '1 product' : `${shop.productCount} products`}
-        </p>
         {fulfillmentMethods && (fulfillmentMethods.collection || fulfillmentMethods.delivery) ? (
           <ul aria-label="Fulfillment methods" className="mt-3 flex flex-wrap gap-2">
             {fulfillmentMethods.collection ? (
@@ -230,7 +234,7 @@ function DiscoveryShopCard({ shop }: { shop: DiscoveryShop }) {
         ) : null}
         <Link
           to={publicShopPath(shop.slug)}
-          className="mt-auto inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-canvas"
+          className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-canvas"
         >
           Visit shop
         </Link>

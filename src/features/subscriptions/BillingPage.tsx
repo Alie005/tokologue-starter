@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import { useToast } from '../../components/feedback/toast-context'
 import { formatKes } from '../products/money'
+import { CataloguePagination } from '../products/CataloguePagination'
 import { useSellerAccounts } from '../shops/useSellerAccounts'
 import {
   COVERAGE_STATE_LABELS,
@@ -159,8 +160,16 @@ export function BillingPage() {
     <div className="max-w-5xl">
       <PageHeader
         title="Billing"
-        description="Published shops are KES 250 per shop per month and unlisted shops are KES 300, paid by M-Pesa. Longer periods save 15% (6 months) or 25% (12 months). Bundle tiers charge KES 250 per month for unused slots."
+        description="Standard operational records are retained for one calendar month. Extended retention is optional and costs KES 50 per month per shop; this preserves eligible sales and order records beyond standard retention. CSV snapshots remain available for 30 days after operational record purging. CSV snapshot availability is separate from operational record retention. Sellers are responsible for downloading and keeping their own business records."
       />
+
+      <div className="mb-6 rounded-2xl border border-line bg-brand-soft p-5">
+        <h3 className="font-semibold text-brand-dark">Extend your record retention</h3>
+        <p className="mt-1 text-sm text-brand-dark/80">
+          Preserve your operational sales and order records beyond the standard one-month retention period. 
+          Extended retention costs KES 50 per month per shop.
+        </p>
+      </div>
 
       {billingShops.isError ? (
         <ErrorState
@@ -329,117 +338,117 @@ export function BillingPage() {
         ) : shops.length === 0 ? (
           <p className="mt-3 text-sm text-muted">No shops yet. Create a shop, then add a plan here when you publish it.</p>
         ) : (
-          <>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead>
-                  <tr className="border-b border-line text-left">
-                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Shop name</th>
-                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Plan duration</th>
-                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Date paid</th>
-                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Next paying date</th>
-                    <th scope="col" className="px-3 py-2 font-semibold text-muted">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {subscriptionsPageData.pageItems.map((shop) => (
-                    <tr key={shop.shopId} className="border-b border-line align-top">
-                      <td className="px-3 py-3">
-                        <p className="font-semibold text-ink">{shop.shopName}</p>
-                        <p className="mt-0.5 text-xs text-muted">
-                          {shop.arrangement === 'bundle'
-                            ? 'Bundle plan'
-                            : shop.arrangement === 'individual'
-                              ? 'Individual plan'
-                              : COVERAGE_STATE_LABELS[shop.coverageState]}
-                          {shop.isTrialShop ? ' · free trial' : ''}
-                          {shop.retentionStatus
-                            ? ` · extended retention until ${formatBillingDate(shop.retentionPeriodEnd)}`
-                            : ''}
-                        </p>
-                        {shop.arrangement !== 'bundle' ? (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            {(shop.coverageState === 'active' || shop.coverageState === 'grace' || shop.coverageState === 'expired' || shop.coverageState === 'none') ? (
-                              <Button
-                                variant="secondary"
-                                onClick={() =>
-                                  openFlow({
-                                    mode:
-                                      shop.coverageState === 'none' || shop.coverageState === 'expired'
-                                        ? 'purchase'
-                                        : 'renewal',
-                                    shopIds: [shop.shopId],
-                                    bundleId: null,
-                                  })
-                                }
-                              >
-                                {shop.coverageState === 'expired' || shop.coverageState === 'none' ? 'Add plan' : 'Renew'}
-                              </Button>
-                            ) : null}
-                            {shop.arrangement === 'individual' ? (
-                              <Button
-                                variant="tertiary"
-                                onClick={() =>
-                                  void runAction(
-                                    () => setShopCancel.mutateAsync({ shopId: shop.shopId, cancel: !shop.cancelAtPeriodEnd }),
-                                    shop.cancelAtPeriodEnd ? 'This shop will renew at period end.' : 'This shop will not renew at period end.',
-                                  )
-                                }
-                              >
-                                {shop.cancelAtPeriodEnd ? 'Keep at renewal' : 'Cancel at period end'}
-                              </Button>
-                            ) : null}
-                            {shop.retentionStatus ? (
-                              <Button
-                                variant="tertiary"
-                                onClick={() =>
-                                  void runAction(
-                                    () => setRetentionCancel.mutateAsync({ shopId: shop.shopId, cancel: shop.retentionStatus === 'active' }),
-                                    'Extended retention cancellation updated.',
-                                  )
-                                }
-                              >
-                                Cancel retention at period end
-                              </Button>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-3 text-ink">
-                        {shop.billingPeriodMonths
-                          ? `${shop.billingPeriodMonths} ${shop.billingPeriodMonths === 1 ? 'month' : 'months'}`
-                          : '—'}
-                      </td>
-                      <td className="px-3 py-3 text-ink">{formatBillingDate(shop.lastPaidAt ?? null)}</td>
-                      <td className="px-3 py-3 text-ink">{formatBillingDate(shop.coverageEnd)}</td>
-                      <td className="px-3 py-3 text-ink">{shopStatusLabel(shop.shopStatus)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-4">
+            <div className="mb-3 flex items-center justify-between">
               <p className="text-sm text-muted" role="status">
-                Page {subscriptionsPageData.currentPage} of {subscriptionsPageData.pageCount}
+                {shops.length === 1 ? '1 shop' : `${shops.length} shops`}
               </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => setSubscriptionsPage(Math.max(1, subscriptionsPageData.currentPage - 1))}
-                  disabled={subscriptionsPageData.currentPage <= 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => setSubscriptionsPage(Math.min(subscriptionsPageData.pageCount, subscriptionsPageData.currentPage + 1))}
-                  disabled={subscriptionsPageData.currentPage >= subscriptionsPageData.pageCount}
-                >
-                  Next
-                </Button>
-              </div>
+              {subscriptionsPageData.pageCount > 1 ? (
+                <p className="text-sm text-muted" role="status">
+                  Page {subscriptionsPageData.currentPage} of {subscriptionsPageData.pageCount}
+                </p>
+              ) : null}
             </div>
-          </>
+            <div className="rounded-2xl border border-line p-4 sm:p-5" aria-label="Subscriptions and pagination">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-left">
+                      <th scope="col" className="px-3 py-2 font-semibold text-muted">Shop name</th>
+                      <th scope="col" className="px-3 py-2 font-semibold text-muted">Plan duration</th>
+                      <th scope="col" className="px-3 py-2 font-semibold text-muted">Date paid</th>
+                      <th scope="col" className="px-3 py-2 font-semibold text-muted">Next paying date</th>
+                      <th scope="col" className="px-3 py-2 font-semibold text-muted">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {subscriptionsPageData.pageItems.map((shop) => (
+                      <tr key={shop.shopId} className="border-b border-line align-top">
+                        <td className="px-3 py-3">
+                          <p className="font-semibold text-ink">{shop.shopName}</p>
+                          <p className="mt-0.5 text-xs text-muted">
+                            {shop.arrangement === 'bundle'
+                              ? 'Bundle plan'
+                              : shop.arrangement === 'individual'
+                                ? 'Individual plan'
+                                : COVERAGE_STATE_LABELS[shop.coverageState]}
+                            {shop.isTrialShop ? ' · free trial' : ''}
+                            {shop.retentionStatus
+                              ? ` · extended retention until ${formatBillingDate(shop.retentionPeriodEnd)}`
+                              : ''}
+                          </p>
+                          {shop.arrangement !== 'bundle' ? (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              {(shop.coverageState === 'active' || shop.coverageState === 'grace' || shop.coverageState === 'expired' || shop.coverageState === 'none') ? (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() =>
+                                    openFlow({
+                                      mode:
+                                        shop.coverageState === 'none' || shop.coverageState === 'expired'
+                                          ? 'purchase'
+                                          : 'renewal',
+                                      shopIds: [shop.shopId],
+                                      bundleId: null,
+                                    })
+                                  }
+                                >
+                                  {shop.coverageState === 'expired' || shop.coverageState === 'none' ? 'Add plan' : 'Renew'}
+                                </Button>
+                              ) : null}
+                              {shop.arrangement === 'individual' ? (
+                                <Button
+                                  variant="tertiary"
+                                  onClick={() =>
+                                    void runAction(
+                                      () => setShopCancel.mutateAsync({ shopId: shop.shopId, cancel: !shop.cancelAtPeriodEnd }),
+                                      shop.cancelAtPeriodEnd ? 'This shop will renew at period end.' : 'This shop will not renew at period end.',
+                                    )
+                                  }
+                                >
+                                  {shop.cancelAtPeriodEnd ? 'Keep at renewal' : 'Cancel at period end'}
+                                </Button>
+                              ) : null}
+                              {shop.retentionStatus ? (
+                                <Button
+                                  variant="tertiary"
+                                  onClick={() =>
+                                    void runAction(
+                                      () => setRetentionCancel.mutateAsync({ shopId: shop.shopId, cancel: shop.retentionStatus === 'active' }),
+                                      'Extended retention cancellation updated.',
+                                    )
+                                  }
+                                >
+                                  Cancel retention at period end
+                                </Button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-3 text-ink">
+                          {shop.billingPeriodMonths
+                            ? `${shop.billingPeriodMonths} ${shop.billingPeriodMonths === 1 ? 'month' : 'months'}`
+                            : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-ink">{formatBillingDate(shop.lastPaidAt ?? null)}</td>
+                        <td className="px-3 py-3 text-ink">{formatBillingDate(shop.coverageEnd)}</td>
+                        <td className="px-3 py-3 text-ink">{shopStatusLabel(shop.shopStatus)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {subscriptionsPageData.pageCount > 1 ? (
+                <CataloguePagination
+                  page={subscriptionsPageData.currentPage - 1}
+                  totalPages={subscriptionsPageData.pageCount}
+                  onPrevious={() => setSubscriptionsPage(Math.max(1, subscriptionsPageData.currentPage - 1))}
+                  onNext={() => setSubscriptionsPage(Math.min(subscriptionsPageData.pageCount, subscriptionsPageData.currentPage + 1))}
+                />
+              ) : null}
+            </div>
+          </div>
         )}
       </CollapsibleSection>
 

@@ -37,7 +37,7 @@ export function LandingPage() {
         </h1>
 
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-10 lg:gap-16">
-          <section aria-labelledby="seller-heading">
+          <section aria-labelledby="seller-heading" className="rounded-2xl bg-white p-8 shadow-soft">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-dark" aria-hidden="true">
                 <UserRound size={19} />
@@ -58,20 +58,20 @@ export function LandingPage() {
             </Link>
           </section>
 
-          <section aria-labelledby="customer-heading">
+          <section aria-labelledby="customer-heading" className="rounded-2xl bg-brand-soft p-8 shadow-soft">
             <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-dark" aria-hidden="true">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-white" aria-hidden="true">
                 <Store size={19} />
               </span>
-              <h2 id="customer-heading" className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+              <h2 id="customer-heading" className="text-xl font-semibold tracking-tight text-brand-dark sm:text-2xl">
                 Customers
               </h2>
             </div>
-            <p className="mt-4 text-sm leading-6 text-muted sm:text-base sm:leading-7">
+            <p className="mt-4 text-sm leading-6 text-brand-dark/80 sm:text-base sm:leading-7">
               Skip account creation and jump straight to shopping. Open a link from a seller you trust, browse what's in stock, and order in seconds.
             </p>
             <BenefitsList items={customerBenefits} />
-            <p className="mt-6 border-l-4 border-accent bg-brand-soft/70 px-4 py-3 text-sm leading-6 text-ink sm:text-base">
+            <p className="mt-6 border-l-4 border-accent bg-white/50 px-4 py-3 text-sm leading-6 text-brand-dark sm:text-base">
               Heads up: Visit to pay and collect at the physical shop, or pay directly only if you trust the seller to deliver. Tokologue does not endorse any listed shops. Stay sharp!
             </p>
             <Link
@@ -81,6 +81,7 @@ export function LandingPage() {
               Browse shops <Store size={17} aria-hidden="true" />
             </Link>
           </section>
+
         </div>
       </main>
     </div>

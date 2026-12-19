@@ -284,7 +284,32 @@ async function generateSnapshots(request: Request): Promise<Response> {
     () => ({ data: null }),
   )
 
-  return jsonResponse({ generated, failed, skipped, retried, purge })
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+  const { data: expiredJobs } = await supabase
+    .from('snapshot_jobs')
+    .select('id, artifact_storage_path')
+    .eq('status', 'purged')
+    .not('artifact_storage_path', 'is', null)
+    .lte('purge_completed_at', thirtyDaysAgo)
+    .limit(50)
+    .returns<SnapshotJob[]>()
+
+  let cleaned = 0
+  for (const job of expiredJobs ?? []) {
+    if (!job.artifact_storage_path) continue
+    const { error: removeError } = await supabase.storage
+      .from('sales-exports')
+      .remove([job.artifact_storage_path])
+    if (!removeError || removeError.message?.includes('not found')) {
+      await supabase.from('snapshot_jobs')
+        .update({ artifact_storage_path: null })
+        .eq('id', job.id)
+        .then(() => undefined, () => undefined)
+      cleaned++
+    }
+  }
+
+  return jsonResponse({ generated, failed, skipped, retried, purge, cleaned })
 }
 
 async function downloadUrl(request: Request, jobId: string): Promise<Response> {

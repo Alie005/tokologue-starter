@@ -3,6 +3,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Drawer } from '../../components/ui/Drawer'
 import { useToast } from '../../components/feedback/toast-context'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
+import { CataloguePagination } from './CataloguePagination'
 import {
   formatInventoryEventChange,
   inventoryEventLabel,
@@ -385,6 +386,7 @@ export function ProductInventorySection({ product }: ProductInventorySectionProp
   const variantsQuery = useProductVariants(product.id)
   const [sectionError, setSectionError] = useState<string | null>(null)
   const [adjustingItem, setAdjustingItem] = useState<InventoryItemRecord | null>(null)
+  const [variantPage, setVariantPage] = useState(0)
 
   const items = inventoryQuery.data ?? []
   const variants = variantsQuery.data ?? []
@@ -393,13 +395,17 @@ export function ProductInventorySection({ product }: ProductInventorySectionProp
   const usesVariantTracking = variantItems.length > 0
   const canMutate = product.status !== 'deleted'
 
+  const totalVariants = variants.length
+  const totalVariantPages = Math.max(1, totalVariants)
+  const currentVariant = variants[variantPage]
+
   return (
     <section aria-labelledby="inventory-heading">
       <h2 id="inventory-heading" className="text-lg font-semibold">Inventory</h2>
       <p className="mt-1 text-sm leading-6 text-muted">
         Count stock for the whole product or for each variant — never both for the same product.
         Untracked items are not counted and are different from tracked items at zero.
-        Stock only changes when you adjust it here (and, in a later phase, when an order is accepted).
+        Stock only changes when you adjust it here.
       </p>
 
       {sectionError ? <p role="alert" className={`${errorClasses} mt-3`}>{sectionError}</p> : null}
@@ -432,27 +438,46 @@ export function ProductInventorySection({ product }: ProductInventorySectionProp
 
           {variants.length > 0 ? (
             <div>
-              <h3 className="text-sm font-semibold text-ink">Variants</h3>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-ink">
+                  Variants ({totalVariants} {totalVariants === 1 ? 'variant' : 'variants'})
+                </h3>
+                {totalVariantPages > 1 ? (
+                  <p className="text-sm text-muted" role="status">
+                    Page {variantPage + 1} of {totalVariantPages}
+                  </p>
+                ) : null}
+              </div>
+
               {productLevelItem ? (
                 <p className="mt-2 rounded-xl bg-canvas px-4 py-3 text-sm text-muted">
                   Stock is tracked for the whole product, not per variant. Stop whole-product tracking to switch to per-variant tracking.
                 </p>
-              ) : (
-                <div className="mt-2 divide-y divide-line rounded-xl border border-line bg-white">
-                  {variants.map((variant) => (
+              ) : currentVariant ? (
+                <div className="rounded-2xl border border-line p-4 sm:p-5" aria-label="Inventory variants and pagination">
+                  <div className="rounded-xl border border-line bg-white">
                     <InventorySubjectRow
-                      key={variant.id}
-                      subjectLabel={variant.name}
+                      key={currentVariant.id}
+                      subjectLabel={currentVariant.name}
                       product={product}
-                      variantId={variant.id}
-                      item={variantItems.find((item) => item.variantId === variant.id) ?? null}
+                      variantId={currentVariant.id}
+                      item={variantItems.find((item) => item.variantId === currentVariant.id) ?? null}
                       canMutate={canMutate}
                       onAdjust={setAdjustingItem}
                       onError={setSectionError}
                     />
-                  ))}
+                  </div>
+
+                  {totalVariantPages > 1 ? (
+                    <CataloguePagination
+                      page={variantPage}
+                      totalPages={totalVariantPages}
+                      onPrevious={() => setVariantPage((c) => Math.max(0, c - 1))}
+                      onNext={() => setVariantPage((c) => Math.min(totalVariantPages - 1, c + 1))}
+                    />
+                  ) : null}
                 </div>
-              )}
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -17,13 +17,13 @@ import { CatalogueShopSelectors } from './CatalogueShopSelectors'
 import { ProductForm, type ProductFormValues } from './ProductForm'
 import { getProductErrorMessage } from './productErrors'
 import { SellerProductCard, SellerProductRow } from './SellerProductListItem'
-import { usePlatformCategories, useShopCategories } from './useCategories'
+import { useShopCategories } from './useCategories'
 import { stockSummaryForProduct } from './inventory'
 import { useShopInventory } from './useInventory'
 import { useCreateProduct, useSellerCatalogue, useSignedImageUrls } from './useProducts'
 import type { CatalogueSort, ProductStatus } from './types'
 
-const PAGE_SIZE = 24
+const PAGE_SIZE = 20
 const STATUSES: ProductStatus[] = ['draft', 'published', 'hidden', 'archived']
 
 function parseStatus(value: string | null): ProductStatus | 'all' {
@@ -68,7 +68,6 @@ export function ProductCataloguePage() {
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
   const [statusFilter, setStatusFilter] = useState<ProductStatus | 'all'>(() => parseStatus(searchParams.get('status')))
-  const [platformCategoryId, setPlatformCategoryId] = useState<string | null>(searchParams.get('pc') || null)
   const [shopCategoryId, setShopCategoryId] = useState<string | null>(searchParams.get('sc') || null)
   const [sort, setSort] = useState<CatalogueSort>(() => parseSort(searchParams.get('sort')))
   const [view, setView] = useState<'grid' | 'list'>('grid')
@@ -77,12 +76,11 @@ export function ProductCataloguePage() {
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
-  const platformCategoriesQuery = usePlatformCategories()
   const shopCategoriesQuery = useShopCategories(activeShopId)
   const catalogueQuery = useSellerCatalogue(activeShopId, {
     search,
     status: statusFilter,
-    platformCategoryId,
+    platformCategoryId: null,
     shopCategoryId,
     sort,
     page,
@@ -128,7 +126,6 @@ export function ProductCataloguePage() {
     }
     if (search.trim()) next.set('q', search.trim())
     if (statusFilter !== 'all') next.set('status', statusFilter)
-    if (platformCategoryId) next.set('pc', platformCategoryId)
     if (shopCategoryId) next.set('sc', shopCategoryId)
     if (sort !== 'newest') next.set('sort', sort)
     if (page > 0) next.set('page', String(page))
@@ -136,17 +133,16 @@ export function ProductCataloguePage() {
       setSearchParams(next, { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, statusFilter, platformCategoryId, shopCategoryId, sort, page, activeAccountId, activeShopId, isScoped])
+  }, [search, statusFilter, shopCategoryId, sort, page, activeAccountId, activeShopId, isScoped])
 
   const resetPage = () => setPage(0)
   const hasActiveFilters =
-    search.trim() !== '' || statusFilter !== 'all' || platformCategoryId !== null || shopCategoryId !== null
+    search.trim() !== '' || statusFilter !== 'all' || shopCategoryId !== null
 
   const clearFilters = () => {
     setSearchInput('')
     setSearch('')
     setStatusFilter('all')
-    setPlatformCategoryId(null)
     setShopCategoryId(null)
     setSort('newest')
     setPage(0)
@@ -221,7 +217,6 @@ export function ProductCataloguePage() {
         <>
           <Drawer open={showCreateForm} title={`New product in ${activeShop?.name ?? 'this shop'}`} onClose={() => setShowCreateForm(false)}>
             <ProductForm
-              platformCategories={platformCategoriesQuery.data ?? []}
               shopCategories={shopCategoriesQuery.data ?? []}
               submitLabel="Create draft product"
               isSaving={createProduct.isPending}
@@ -238,7 +233,7 @@ export function ProductCataloguePage() {
             <CategoryPanel shopId={activeShopId} />
           </div>
 
-          <section className="mt-6 rounded-2xl border border-line bg-white p-5 shadow-soft md:p-6" aria-labelledby="catalogue-heading">
+          <section className="mt-6 rounded-2xl border border-line bg-brand-soft p-5 shadow-soft md:p-6" aria-labelledby="catalogue-heading">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <button
                 type="button"
@@ -280,14 +275,11 @@ export function ProductCataloguePage() {
               searchInput={searchInput}
               onSearchInputChange={setSearchInput}
               statusFilter={statusFilter}
-              onStatusFilterChange={(v) => { setStatusFilter(v); resetPage() }}
-              platformCategoryId={platformCategoryId}
-              onPlatformCategoryChange={(v) => { setPlatformCategoryId(v); resetPage() }}
+              onStatusFilterChange={(v: ProductStatus | 'all') => { setStatusFilter(v); resetPage() }}
               shopCategoryId={shopCategoryId}
-              onShopCategoryChange={(v) => { setShopCategoryId(v); resetPage() }}
+              onShopCategoryChange={(v: string | null) => { setShopCategoryId(v); resetPage() }}
               sort={sort}
-              onSortChange={(v) => { setSort(v); resetPage() }}
-              platformCategories={platformCategoriesQuery.data ?? []}
+              onSortChange={(v: CatalogueSort) => { setSort(v); resetPage() }}
               shopCategories={shopCategoriesQuery.data ?? []}
             />
 

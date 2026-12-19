@@ -148,13 +148,13 @@ describe('DiscoverPage', () => {
 
     const results = within(screen.getByRole('region', { name: 'Shop results and pagination' }))
     await user.click(results.getByRole('button', { name: 'Next' }))
-    expect(results.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
     expect(results.getByRole('heading', { name: 'Shop 25' })).toBeInTheDocument()
 
     await user.type(screen.getByRole('searchbox', { name: 'Search shops' }), 'new search')
     await user.click(screen.getByRole('button', { name: 'Search' }))
 
-    await waitFor(() => expect(results.getByText('Page 1 of 2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Page 1 of 2')).toBeInTheDocument())
     expect(state.lastShopFilters).toMatchObject({ search: 'new search', pageSize: 20 })
   })
 

@@ -104,32 +104,33 @@ export function DiscoverPage() {
         </button>
       </form>
 
-      <section aria-label="Shop results and pagination" className="mt-5 rounded-2xl border border-line p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted" role="status">
-            {shopsQuery.isLoading
-              ? 'Loading shops…'
-              : totalCount === 1
-                ? '1 shop'
-                : `${totalCount} shops`}
-          </p>
-          <div className="flex items-center gap-3">
-            {!shopsQuery.isLoading && !shopsQuery.isError && totalPages > 1 ? (
-              <p className="text-sm text-muted" role="status">
-                Page {page + 1} of {totalPages}
-              </p>
-            ) : null}
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline"
-              >
-                Clear search and filters
-              </button>
-            ) : null}
-          </div>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted" role="status">
+          {shopsQuery.isLoading
+            ? 'Loading shops…'
+            : totalCount === 1
+              ? '1 shop'
+              : `${totalCount} shops`}
+        </p>
+        <div className="flex items-center gap-3">
+          {!shopsQuery.isLoading && !shopsQuery.isError && totalPages > 1 ? (
+            <p className="text-sm text-muted" role="status">
+              Page {page + 1} of {totalPages}
+            </p>
+          ) : null}
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-dark hover:underline"
+            >
+              Clear search and filters
+            </button>
+          ) : null}
         </div>
+      </div>
+
+      <section aria-label="Shop results and pagination" className="mt-3 rounded-2xl border border-line p-4 sm:p-6">
 
         {shopsQuery.isError ? (
           <div className="rounded-xl p-2" role="alert">

@@ -1,9 +1,10 @@
 import { Link, useParams } from 'react-router-dom'
-import { ArrowRight, Check, Copy } from 'lucide-react'
+import { ArrowRight, Copy } from 'lucide-react'
 import { useToast } from '../../components/feedback/toast-context'
 import { shopStatusDescriptions, shopStatusLabels } from '../../lib/copy'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { useSellerCatalogue } from '../products/useProducts'
+import { useSellerOrderCounts } from '../orders/useSellerOrders'
 import { buildPublicShopUrl } from './publicShopUrl'
 import { useShop } from './useShops'
 
@@ -11,6 +12,7 @@ export function ShopOverviewTab() {
   const { shopId = '' } = useParams()
   const shopQuery = useShop(shopId)
   const catalogueQuery = useSellerCatalogue(shopId, { page: 0, pageSize: 1 })
+  const countsQuery = useSellerOrderCounts(shopId)
   const toast = useToast()
   const shop = shopQuery.data ?? null
 
@@ -21,6 +23,11 @@ export function ShopOverviewTab() {
 
   const publicUrl = buildPublicShopUrl(shop.slug)
   const productCount = catalogueQuery.data?.totalCount ?? 0
+  const pendingOrdersCount = countsQuery.data?.pending ?? 0
+  const isVisible = shop.status === 'published' || shop.status === 'unlisted'
+  const publishedDate = shop.publishedAt
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(shop.publishedAt))
+    : 'Not published'
 
   const copyLink = async () => {
     try {
@@ -30,7 +37,6 @@ export function ShopOverviewTab() {
       toast.error('Could not copy link.')
     }
   }
-
 
   return (
     <div className="space-y-6">
@@ -43,48 +49,40 @@ export function ShopOverviewTab() {
           <StatusBadge kind="shop" status={shop.status} />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          <div className="rounded-xl border border-line bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Products</p>
-            <p className="mt-1 text-xl font-semibold text-ink">
-              {productCount} {productCount === 1 ? 'product' : 'products'}
-            </p>
+        <div className="space-y-4 rounded-xl border border-line bg-canvas p-5 text-sm text-ink">
+          <p className="font-semibold">
+            Status: {shopStatusLabels[shop.status]} — {isVisible ? 'visible to buyers' : 'hidden from buyers'}
+          </p>
+          <p className="text-muted">
+            {publishedDate} · {productCount} {productCount === 1 ? 'product live' : 'products live'} · {pendingOrdersCount} {pendingOrdersCount === 1 ? 'pending order' : 'pending orders'}
+          </p>
+          <div>
+            <p className="font-medium text-ink">Drop this link on your socials and bring in the orders:</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={publicUrl}
+                className="w-full min-w-0 flex-[1_1_16rem] rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <button
+                type="button"
+                onClick={() => void copyLink()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+              >
+                <Copy size={16} aria-hidden="true" /> Copy
+              </button>
+              <a
+                href={publicUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
+              >
+                View
+              </a>
+            </div>
           </div>
-          <div className="rounded-xl border border-line bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">First published</p>
-            <p className="mt-1 text-sm text-muted">
-              {shop.publishedAt
-                ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(shop.publishedAt))
-                : 'Not published'}
-            </p>
-          </div>
-          <div className="rounded-xl border border-line bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Visibility</p>
-            <p className="mt-1 text-sm text-muted">{shopStatusLabels[shop.status]}</p>
-          </div>
-          <div className="rounded-xl border border-line bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Shop link</p>
-            <p className="mt-1 truncate text-sm font-medium text-ink">{shop.slug}</p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => void copyLink()}
-            aria-label="Copy shop link"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-          >
-            <Copy size={16} aria-hidden="true" /> Copy link
-          </button>
-          <a
-            href={publicUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:bg-canvas"
-          >
-            <Check size={16} aria-hidden="true" /> View shop page
-          </a>
         </div>
 
         {shop.status === 'draft' ? (

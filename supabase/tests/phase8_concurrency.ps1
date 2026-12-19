@@ -33,10 +33,13 @@ $userId = [guid]::NewGuid().ToString()
 $shopId = [guid]::NewGuid().ToString()
 $pA = [guid]::NewGuid().ToString()
 $pB = [guid]::NewGuid().ToString()
+$pF = [guid]::NewGuid().ToString()
 $o1 = [guid]::NewGuid().ToString()
 $o2 = [guid]::NewGuid().ToString()
 $o3 = [guid]::NewGuid().ToString()
 $o4 = [guid]::NewGuid().ToString()
+$o5 = [guid]::NewGuid().ToString()
+$o6 = [guid]::NewGuid().ToString()
 
 $setupSql = @"
 do `$s$
@@ -53,23 +56,29 @@ begin
 
   insert into public.products (id, shop_id, title, description, price_minor, status) values
     ('$pA', '$shopId', 'Conc A $token', 'A', 1000, 'published'),
-    ('$pB', '$shopId', 'Conc B $token', 'B', 1000, 'published');
+    ('$pB', '$shopId', 'Conc B $token', 'B', 1000, 'published'),
+    ('$pF', '$shopId', 'Conc F $token', 'F', 1000, 'published');
 
   insert into public.inventory_items (id, shop_id, product_id, variant_id, is_tracked, quantity_on_hand, show_stock_to_customers) values
     (gen_random_uuid(), '$shopId', '$pA', null, true, 10, true),
-    (gen_random_uuid(), '$shopId', '$pB', null, true, 5, true);
+    (gen_random_uuid(), '$shopId', '$pB', null, true, 5, true),
+    (gen_random_uuid(), '$shopId', '$pF', null, true, 1, true);
 
   insert into public.orders (id, order_reference, idempotency_key, shop_id, seller_account_id, customer_name, customer_whatsapp, fulfillment_method, subtotal_minor, delivery_fee_minor, total_minor, status) values
     ('$o1', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o1-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 2000, 0, 2000, 'pending'),
     ('$o2', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o2-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 4000, 0, 4000, 'pending'),
     ('$o3', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o3-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 4000, 0, 4000, 'pending'),
-    ('$o4', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o4-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 2000, 0, 2000, 'pending');
+    ('$o4', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o4-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 2000, 0, 2000, 'pending'),
+    ('$o5', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o5-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 1000, 0, 1000, 'pending'),
+    ('$o6', 'ORD-' || pg_catalog.upper(pg_catalog.substr(pg_catalog.replace(gen_random_uuid()::text, '-', ''), 1, 16)), 'conc-o6-$token', '$shopId', v_account, 'Conc Buyer', '+254712345678', 'collection', 1000, 0, 1000, 'pending');
 
   insert into public.order_items (order_id, product_id, product_title, quantity, unit_price_minor, line_total_minor) values
     ('$o1', '$pA', 'Conc A $token', 2, 1000, 2000),
     ('$o2', '$pB', 'Conc B $token', 4, 1000, 4000),
     ('$o3', '$pB', 'Conc B $token', 4, 1000, 4000),
-    ('$o4', '$pA', 'Conc A $token', 2, 1000, 2000);
+    ('$o4', '$pA', 'Conc A $token', 2, 1000, 2000),
+    ('$o5', '$pF', 'Conc F $token', 1, 1000, 1000),
+    ('$o6', '$pF', 'Conc F $token', 1, 1000, 1000);
 
   perform pg_catalog.set_config('request.jwt.claims', jsonb_build_object('sub', '$userId', 'role', 'authenticated')::text, true);
   perform pg_catalog.set_config('request.jwt.claim.sub', '$userId', true);
@@ -158,17 +167,30 @@ try {
     Write-Output "C cancellation approval race: successes=$($resC.Successes) fails=$($resC.Fails) (expect 1/3)"
     if ($resC.Successes -ne 1 -or $resC.Fails -ne 3) { $failures += 'C' }
 
+    # Scenario F: two distinct orders competing for 1 unit of tracked stock (stock 1, need 1+1).
+    $jobsF = @(
+        @{ Expr = "perform public.accept_order('$o5');" },
+        @{ Expr = "perform public.accept_order('$o6');" }
+    )
+    $resF = Invoke-Workers 'accept-exact-stock-1' $jobsF
+    Write-Output "F exact stock 1 accept race: successes=$($resF.Successes) fails=$($resF.Fails) (expect 1/1)"
+    if ($resF.Successes -ne 1 -or $resF.Fails -ne 1) { $failures += 'F' }
+
     # Owner verification of committed state.
     $verifySql = @"
 select pg_catalog.jsonb_build_object(
   'pa_stock', (select quantity_on_hand from public.inventory_items where product_id = '$pA' and variant_id is null),
   'pb_stock', (select quantity_on_hand from public.inventory_items where product_id = '$pB' and variant_id is null),
+  'pf_stock', (select quantity_on_hand from public.inventory_items where product_id = '$pF' and variant_id is null),
   'o1_status', (select status from public.orders where id = '$o1'),
   'o2_status', (select status from public.orders where id = '$o2'),
   'o3_status', (select status from public.orders where id = '$o3'),
   'o4_status', (select status from public.orders where id = '$o4'),
+  'o5_status', (select status from public.orders where id = '$o5'),
+  'o6_status', (select status from public.orders where id = '$o6'),
   'deduct_pa', (select pg_catalog.count(*) from public.inventory_events where product_id = '$pA' and event_kind = 'order_deduction'),
   'deduct_pb', (select pg_catalog.count(*) from public.inventory_events where product_id = '$pB' and event_kind = 'order_deduction'),
+  'deduct_pf', (select pg_catalog.count(*) from public.inventory_events where product_id = '$pF' and event_kind = 'order_deduction'),
   'restore_pa', (select pg_catalog.count(*) from public.inventory_events where product_id = '$pA' and event_kind = 'stock_restoration'),
   'o1_accepted_history', (select pg_catalog.count(*) from public.order_status_history where order_id = '$o1' and new_status = 'accepted'),
   'o4_cancelled_history', (select pg_catalog.count(*) from public.order_status_history where order_id = '$o4' and new_status = 'cancelled')
@@ -188,16 +210,21 @@ select pg_catalog.jsonb_build_object(
         foreach ($pair in [regex]::Matches($m.Groups[1].Value, '(\w+):([^\s\]]+)')) {
             $v[$pair.Groups[1].Value] = $pair.Groups[2].Value
         }
-        Write-Output ("verify: pa_stock=$($v.pa_stock) pb_stock=$($v.pb_stock) o1=$($v.o1_status) o2=$($v.o2_status) o3=$($v.o3_status) o4=$($v.o4_status) deduct_pa=$($v.deduct_pa) deduct_pb=$($v.deduct_pb) restore_pa=$($v.restore_pa) o1_hist=$($v.o1_accepted_history) o4_hist=$($v.o4_cancelled_history)")
+        Write-Output ("verify: pa_stock=$($v.pa_stock) pb_stock=$($v.pb_stock) pf_stock=$($v.pf_stock) o1=$($v.o1_status) o2=$($v.o2_status) o3=$($v.o3_status) o4=$($v.o4_status) o5=$($v.o5_status) o6=$($v.o6_status)")
         if ($v.pa_stock -ne 8) { $failures += 'pa_stock' }
         if ($v.pb_stock -ne 1) { $failures += 'pb_stock' }
+        if ($v.pf_stock -ne 0) { $failures += 'pf_stock' }
         if ($v.o1_status -ne 'accepted') { $failures += 'o1_status' }
         $acceptedCount = @($v.o2_status, $v.o3_status | Where-Object { $_ -eq 'accepted' }).Count
         $pendingCount = @($v.o2_status, $v.o3_status | Where-Object { $_ -eq 'pending' }).Count
         if ($acceptedCount -ne 1 -or $pendingCount -ne 1) { $failures += 'competing_statuses' }
+        $acceptedCountF = @($v.o5_status, $v.o6_status | Where-Object { $_ -eq 'accepted' }).Count
+        $pendingCountF = @($v.o5_status, $v.o6_status | Where-Object { $_ -eq 'pending' }).Count
+        if ($acceptedCountF -ne 1 -or $pendingCountF -ne 1) { $failures += 'competing_statuses_f' }
         if ($v.o4_status -ne 'cancelled') { $failures += 'o4_status' }
         if ($v.deduct_pa -ne 2) { $failures += 'deduct_pa' }
         if ($v.deduct_pb -ne 1) { $failures += 'deduct_pb' }
+        if ($v.deduct_pf -ne 1) { $failures += 'deduct_pf' }
         if ($v.restore_pa -ne 1) { $failures += 'restore_pa' }
         if ($v.o1_accepted_history -ne 1) { $failures += 'o1_history' }
         if ($v.o4_cancelled_history -ne 1) { $failures += 'o4_history' }

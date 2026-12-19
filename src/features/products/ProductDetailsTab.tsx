@@ -5,13 +5,12 @@ import { formatKes } from './money'
 import { ProductForm, type ProductFormValues } from './ProductForm'
 import { getProductErrorMessage } from './productErrors'
 import type { ProductPageContext } from './ProductDetailPage'
-import { useShopCategories, usePlatformCategories } from './useCategories'
+import { useShopCategories } from './useCategories'
 import { useUpdateProduct } from './useProducts'
 
 export function ProductDetailsTab() {
   const { product } = useOutletContext<ProductPageContext>()
   const toast = useToast()
-  const platformCategoriesQuery = usePlatformCategories()
   const shopCategoriesQuery = useShopCategories(product.shopId)
   const updateProduct = useUpdateProduct()
   const [isDirty, setIsDirty] = useState(false)
@@ -54,7 +53,6 @@ export function ProductDetailsTab() {
       ) : null}
       <ProductForm
         key={`${product.id}-${product.updatedAt}`}
-        platformCategories={platformCategoriesQuery.data ?? []}
         shopCategories={shopCategoriesQuery.data ?? []}
         initial={product}
         submitLabel="Save changes"

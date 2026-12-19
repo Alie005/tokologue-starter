@@ -6,13 +6,11 @@ import { useToast } from '../../components/feedback/toast-context'
 import { formatKes } from '../products/money'
 import {
   BILLING_PERIODS,
-  RETENTION_MAX_MONTHS,
   bundleTierForCount,
   bundleTierLabel,
   discountPercentForPeriod,
   isFinalAttemptStatus,
   purchaseConfigError,
-  retentionChargeMinor,
   retentionSelectionsFromRecord,
   retentionTotalMinor,
   type BillingPeriodMonths,
@@ -20,6 +18,7 @@ import {
   type PurchaseFlowMode,
   type SubscriptionBundle,
 } from './billing'
+
 import { ShopSelectDropdown, type ShopEligibility } from './ShopSelectDropdown'
 import {
   useCreateSubscriptionPayment,
@@ -44,10 +43,7 @@ interface PurchaseFlowProps {
 type Experience = 'intro' | 'guided' | 'onepage'
 type StepId = 'arrangement' | 'shops' | 'tier' | 'duration' | 'retention' | 'preview'
 
-const radioButtonClass = (selected: boolean) =>
-  `min-h-11 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-    selected ? 'bg-brand text-white' : 'border border-line bg-white text-ink hover:bg-canvas'
-  }`
+
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
@@ -149,7 +145,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
       setFlowError(
         reason
           ? `Payment not completed: ${reason} Your plan coverage has not changed.`
-          : 'The payment was not completed. Your plan coverage has not changed â€” you can try again.',
+          : 'The payment was not completed. Your plan coverage has not changed — you can try again.',
       )
       setFlowMessage(null)
       setActiveAttemptId(null)
@@ -181,7 +177,7 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         shop.coverageState === 'grace' ||
         shop.coverageState === 'pending'
       ) {
-        return { eligible: false, reason: 'Already has a plan â€” renew it instead.' }
+        return { eligible: false, reason: 'Already has a plan — renew it instead.' }
       }
       return { eligible: true }
     }
@@ -281,32 +277,33 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
   const arrangementSection = (
     <div>
       <p className="text-sm font-semibold text-ink">How would you like to pay for your shops?</p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Plan type">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={arrangement === 'individual'}
-          onClick={() => changeArrangement('individual')}
-          className={`${radioButtonClass(arrangement === 'individual')} px-4 py-3 text-left`}
-        >
-          Individual shop subscription
-          <span className="block text-xs font-medium opacity-80">
-            Covers one selected shop.
-          </span>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={arrangement === 'bundle'}
-          onClick={() => changeArrangement('bundle')}
-          className={`${radioButtonClass(arrangement === 'bundle')} px-4 py-3 text-left`}
-        >
-          Bundle subscription
-          <span className="block text-xs font-medium opacity-80">
-            Covers a group of selected shops, in tiers of 5 up to 500. Unused
-            bundle slots are charged at KES 250 per month.
-          </span>
-        </button>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2" role="group" aria-label="Plan type">
+        <label className={`flex cursor-pointer items-start gap-3 rounded-none border p-4 transition ${arrangement === 'individual' ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'}`}>
+          <input
+            type="checkbox"
+            name="payment-arrangement"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
+            checked={arrangement === 'individual'}
+            onChange={() => changeArrangement('individual')}
+          />
+          <div>
+            <span className="block text-sm font-semibold text-ink">Individual shop subscription</span>
+            <span className="mt-0.5 block text-xs leading-5 text-muted">Covers one selected shop.</span>
+          </div>
+        </label>
+        <label className={`flex cursor-pointer items-start gap-3 rounded-none border p-4 transition ${arrangement === 'bundle' ? 'border-brand bg-brand-soft/50' : 'border-line bg-white hover:bg-canvas'}`}>
+          <input
+            type="checkbox"
+            name="payment-arrangement"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
+            checked={arrangement === 'bundle'}
+            onChange={() => changeArrangement('bundle')}
+          />
+          <div>
+            <span className="block text-sm font-semibold text-ink">Bundle subscription</span>
+            <span className="mt-0.5 block text-xs leading-5 text-muted">Covers a group of selected shops, in tiers of 5 up to 500. Unused bundle slots are charged at KES 250 per month.</span>
+          </div>
+        </label>
       </div>
     </div>
   )
@@ -317,7 +314,8 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         Bundle
         <select
           aria-label="Bundle"
-          className="mt-1.5 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink"
+          className="mt-1.5 w-full rounded-none border border-line bg-white px-3 py-2.5 text-base text-ink"
+
           value={bundleId}
           onChange={(event) => changeBundle(event.target.value)}
         >
@@ -362,7 +360,8 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
 
   const tierSection =
     mode === 'purchase' && arrangement === 'bundle' ? (
-      <div className="rounded-xl bg-canvas px-4 py-3 text-sm text-ink" role="status">
+      <div className="rounded-none bg-canvas px-4 py-3 text-sm text-ink" role="status">
+
         {tier === null ? (
           <span>Select shops to see your bundle tier. Bundles cover up to 500 shops.</span>
         ) : (
@@ -371,8 +370,8 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
             <span className="block text-muted">
               {shopIds.length} of {tier} shops selected
               {shopIds.length === tier
-                ? '. These shops will be covered â€” please confirm they are the right ones.'
-                : ` â€” the ${tier - shopIds.length} unused ${
+                ? '. These shops will be covered — please confirm they are the right ones.'
+                : ` — the ${tier - shopIds.length} unused ${
                     tier - shopIds.length === 1 ? 'slot is' : 'slots are'
                   } charged at KES 250 per month.`}
             </span>
@@ -384,94 +383,104 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
   const durationSection = mode !== 'upgrade' && (
     <div>
       <p className="text-sm font-semibold text-ink">Subscription duration</p>
-      <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Billing period">
+      <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Billing period">
         {BILLING_PERIODS.map((value) => (
-          <button
+          <label
             key={value}
-            type="button"
-            role="radio"
-            aria-checked={months === value}
-            onClick={() => setMonths(value)}
-            className={`${radioButtonClass(months === value)} px-3 py-2`}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-none border p-3 text-center text-sm font-semibold transition ${months === value ? 'border-brand bg-brand-soft/50 text-brand-dark' : 'border-line bg-white text-ink hover:bg-canvas'}`}
           >
-            {value} {value === 1 ? 'month' : 'months'}
-            <span className="block text-xs font-medium opacity-80">
+            <span className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="subscription-duration"
+                className="h-4 w-4 shrink-0 accent-brand"
+                checked={months === value}
+                onChange={() => setMonths(value)}
+              />
+              {value} {value === 1 ? 'month' : 'months'}
+            </span>
+            <span className="mt-1 block text-xs font-medium opacity-80">
               {discountPercentForPeriod(value) > 0 ? `Save ${discountPercentForPeriod(value)}%` : 'Standard price'}
             </span>
-          </button>
+          </label>
         ))}
       </div>
     </div>
   )
 
   const retentionSection = (
-    <div>
-      <p className="text-sm font-semibold text-ink">Extended order-record retention (optional)</p>
+    <div className="border-t border-line pt-6">
+      <p className="text-sm font-semibold text-ink">Extended order-record retention</p>
       <p className="mt-0.5 text-sm leading-6 text-muted">
-        Standard monthly cleaning of detailed order records is free. Keeping records longer costs
-        KES 50 per shop for each additional month. Different shops can have different durations.
+        Standard monthly cleaning of detailed order records is free (1 month included). Keeping records
+        longer costs KES 50 per shop for each additional month.
       </p>
-      <div className="mt-3 space-y-2">
-        {shops.map((shop) => {
-          const configured = shop.shopId in retention
-          const shopMonths = retention[shop.shopId] ?? 1
-          const charge = retentionChargeMinor(shopMonths) ?? 0
-          return (
-            <div
-              key={shop.shopId}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 text-sm text-ink"
-            >
-              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={configured}
-                  onChange={(event) => toggleRetentionShop(shop.shopId, event.target.checked)}
-                  className="h-5 w-5 shrink-0 accent-[#0f7a4d]"
-                  aria-label={`Configure extended retention for ${shop.shopName}`}
-                />
-                <span className="truncate font-medium">{shop.shopName}</span>
-              </label>
-              {configured ? (
-                <span className="flex items-center gap-2">
-                  <select
-                    aria-label={`Retention duration for ${shop.shopName}`}
-                    className="rounded-lg border border-line bg-white px-2.5 py-2 text-sm text-ink"
-                    value={shopMonths}
-                    onChange={(event) =>
-                      setRetention((current) => ({ ...current, [shop.shopId]: Number(event.target.value) }))
-                    }
-                  >
-                    {Array.from({ length: RETENTION_MAX_MONTHS }, (_, index) => index + 1).map((value) => (
-                      <option key={value} value={value}>
-                        {value === 1
-                          ? '1 month â€” FREE'
-                          : `${value} months â€” ${formatKes(retentionChargeMinor(value) ?? 0)}`}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="min-w-16 text-right text-muted">
-                    {charge === 0 ? 'FREE' : formatKes(charge)}
-                  </span>
+      <div className="mt-4">
+        <ShopSelectDropdown
+          shops={shops}
+          selectedIds={Object.keys(retention)}
+          onToggle={(shopId) => {
+            const isEnabled = shopId in retention
+            toggleRetentionShop(shopId, !isEnabled)
+          }}
+          onSelectAll={(eligibleIds) => {
+            eligibleIds.forEach(shopId => toggleRetentionShop(shopId, true))
+          }}
+          onClear={() => setRetention({})}
+          eligibilityFor={(_shop) => ({ eligible: true })}
+          allowSelectAll={true}
+          title="Extended order-record retention"
+        />
+        <div className="mt-4 space-y-3">
+          {shops.filter(shop => shop.shopId in retention).map((shop) => {
+            const totalMonths = retention[shop.shopId] ?? 1
+            const extraMonths = Math.max(0, totalMonths - 1)
+            const charge = extraMonths * 5000
+            return (
+            <div key={shop.shopId} className="flex flex-wrap items-center gap-4">
+                <span className="min-w-[120px] font-medium text-ink">{shop.shopName}</span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    max="12"
+                    className="w-16 rounded-none border border-line px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+                    value={totalMonths}
+                    onChange={(event) => {
+                      const val = Math.min(12, Math.max(1, Number(event.target.value)))
+                      setRetention((current) => ({ ...current, [shop.shopId]: val }))
+                    }}
+                  />
+                  <span className="text-sm text-muted">months</span>
+                </div>
+
+                <span className="text-sm text-muted">
+                  {totalMonths} months: 1 included, {extraMonths} extra @ KES 50 = {formatKes(charge)}
                 </span>
-              ) : null}
-            </div>
-          )
-        })}
+              </div>
+            )
+          })}
+        </div>
       </div>
       {retentionSelections.length > 0 ? (
-        <p className="mt-2 text-sm text-muted" role="status">
-          Extended retention total: <strong className="text-ink">{formatKes(retentionTotal)}</strong>
+        <p className="mt-4 text-sm font-semibold text-ink" role="status">
+          Aggregate extended retention cost: {formatKes(retentionTotal)}
         </p>
       ) : null}
     </div>
   )
 
+
+
+
+
   const breakdown =
     mode === 'upgrade' ? (
-      <div className="rounded-xl bg-canvas px-4 py-3 text-sm text-muted" role="status">
+      <div className="rounded-none bg-canvas px-4 py-3 text-sm text-muted" role="status">
+
         <p>
           Shop subscription:{' '}
-          <strong className="text-ink">pro-rata for the rest of the bundle period</strong> â€” the exact
+          <strong className="text-ink">pro-rata for the rest of the bundle period</strong> — the exact
           amount is confirmed when the payment prompt is created.
         </p>
         <p className="mt-1">
@@ -480,47 +489,48 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
         {configError ? <p className="mt-1 text-red-700">{configError}</p> : null}
       </div>
     ) : (
-      <div className="overflow-hidden rounded-xl border border-line" role="status">
-        <table className="w-full text-sm">
+      <div className="bg-brand-dark p-6" role="status">
+        <table className="w-full text-sm text-white">
           <tbody>
-            <tr className="border-b border-line">
-              <th scope="row" className="px-4 py-3 text-left font-medium text-muted">Shop subscription</th>
-              <td className="px-4 py-3 text-right text-ink">
-                {quote.data ? formatKes(quote.data.baseMinor) : 'â€¦'}
+            <tr>
+              <th scope="row" className="py-2 text-left font-medium text-white/80">Shop subscription</th>
+              <td className="py-2 text-right text-white">
+                {quote.data ? formatKes(quote.data.baseMinor) : '…'}
                 {quote.data && quote.data.unusedSlots > 0 ? (
-                  <span className="block text-xs text-muted">
+                  <span className="block text-xs text-white/60">
                     includes {quote.data.unusedSlots} unused bundle{' '}
                     {quote.data.unusedSlots === 1 ? 'slot' : 'slots'} at KES 250/month
                   </span>
                 ) : null}
               </td>
             </tr>
-            <tr className="border-b border-line">
-              <th scope="row" className="px-4 py-3 text-left font-medium text-muted">
+            <tr>
+              <th scope="row" className="py-2 text-left font-medium text-white/80">
                 Subscription discount{quote.data && quote.data.discountPercent > 0 ? ` (${quote.data.discountPercent}%)` : ''}
               </th>
-              <td className="px-4 py-3 text-right text-ink">
-                {quote.data && quote.data.discountMinor > 0 ? `âˆ’${formatKes(quote.data.discountMinor)}` : formatKes(0)}
+              <td className="py-2 text-right text-white">
+                {quote.data && quote.data.discountMinor > 0 ? `−${formatKes(quote.data.discountMinor)}` : formatKes(0)}
               </td>
             </tr>
-            <tr className="border-b border-line">
-              <th scope="row" className="px-4 py-3 text-left font-medium text-muted">Extended retention</th>
-              <td className="px-4 py-3 text-right text-ink">{formatKes(quote.data?.retentionMinor ?? retentionTotal)}</td>
-            </tr>
             <tr>
-              <th scope="row" className="bg-canvas px-4 py-3 text-left font-semibold text-ink">Total payable</th>
-              <td className="bg-canvas px-4 py-3 text-right font-semibold text-ink">
-                {quote.data ? formatKes(quote.data.totalMinor) : 'â€¦'}
+              <th scope="row" className="py-2 text-left font-medium text-white/80">Extended retention</th>
+              <td className="py-2 text-right text-white">{formatKes(quote.data?.retentionMinor ?? retentionTotal)}</td>
+            </tr>
+            <tr className="border-t border-white/20">
+              <th scope="row" className="pt-4 text-left font-semibold text-white">Total payable</th>
+              <td className="pt-4 text-right font-semibold text-white">
+                {quote.data ? formatKes(quote.data.totalMinor) : '…'}
               </td>
             </tr>
           </tbody>
         </table>
-        {configError ? <p className="px-4 pb-3 text-sm text-red-700">{configError}</p> : null}
+        {configError ? <p className="pt-3 text-sm text-amber-300">{configError}</p> : null}
         {quote.isError ? (
-          <p className="px-4 pb-3 text-sm text-red-700">The total could not be calculated for this selection.</p>
+          <p className="pt-3 text-sm text-amber-300">The total could not be calculated for this selection.</p>
         ) : null}
       </div>
     )
+
 
   const phoneAndPay = (
     <div>
@@ -533,13 +543,15 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
           placeholder="0712 345 678"
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
-          className="mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-base text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          className="mt-1.5 w-full rounded-none border border-line bg-white px-3.5 py-2.5 text-base text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+
         />
       </label>
       {flowMessage ? <p role="status" className="mt-3 text-sm font-medium text-green-700">{flowMessage}</p> : null}
       {flowError ? <p role="alert" className="mt-3 text-sm font-medium text-red-700">{flowError}</p> : null}
       {activeAttempt.data && !isFinalAttemptStatus(activeAttempt.data.status) ? (
-        <div role="status" className="mt-3 rounded-xl border border-line bg-canvas px-4 py-3 text-sm text-ink">
+        <div role="status" className="mt-3 rounded-none border border-line bg-canvas px-4 py-3 text-sm text-ink">
+
           <p className="font-medium">Payment status: {activeAttempt.data.status}</p>
           <p className="mt-1 text-muted">
             {activeAttempt.pollWindowElapsed
@@ -573,17 +585,38 @@ export function PurchaseFlow({ shops, bundles, preset, onSucceeded }: PurchaseFl
   )
 
   const previewSection = (
-    <div className="space-y-5">
-      <p className="text-sm font-semibold text-ink">Final preview â€” check everything, then pay</p>
-      {mode === 'purchase' ? arrangementSection : null}
-      {shopsSection}
-      {tierSection}
-      {durationSection}
-      {retentionSection}
-      {breakdown}
-      {phoneAndPay}
+    <div className="space-y-0">
+      <p className="pb-6 text-sm font-semibold text-ink">Final preview — check everything, then pay</p>
+      {mode === 'purchase' ? (
+        <div className="border-t-2 border-line py-6">
+          {arrangementSection}
+        </div>
+      ) : null}
+      <div className="border-t-2 border-line py-6">
+        {shopsSection}
+      </div>
+      {tierSection ? (
+        <div className="border-t-2 border-line py-6">
+          {tierSection}
+        </div>
+      ) : null}
+      {durationSection ? (
+        <div className="border-t-2 border-line py-6">
+          {durationSection}
+        </div>
+      ) : null}
+      <div className="border-t-2 border-line py-6">
+        {retentionSection}
+      </div>
+      <div className="border-t-2 border-line py-6">
+        {breakdown}
+      </div>
+      <div className="border-t-2 border-line py-6">
+        {phoneAndPay}
+      </div>
     </div>
   )
+
 
   if (experience === 'intro') {
     return (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorClasses, inputClasses, labelClasses } from '../auth/styles'
 import { kesInputValue, parseKesToMinor } from './money'
-import type { PlatformCategory, ProductRecord, ShopCategory } from './types'
+import type { ProductRecord, ShopCategory } from './types'
 
 export interface ProductFormValues {
   title: string
@@ -12,7 +12,6 @@ export interface ProductFormValues {
 }
 
 interface ProductFormProps {
-  platformCategories: PlatformCategory[]
   shopCategories: ShopCategory[]
   initial?: ProductRecord | null
   submitLabel: string
@@ -24,7 +23,6 @@ interface ProductFormProps {
 }
 
 export function ProductForm({
-  platformCategories,
   shopCategories,
   initial,
   submitLabel,
@@ -37,7 +35,6 @@ export function ProductForm({
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [price, setPrice] = useState(kesInputValue(initial?.priceMinor))
-  const [platformCategoryId, setPlatformCategoryId] = useState(initial?.platformCategoryId ?? '')
   const [shopCategoryId, setShopCategoryId] = useState(initial?.shopCategoryId ?? '')
   const [localError, setLocalError] = useState<string | null>(null)
 
@@ -45,7 +42,6 @@ export function ProductForm({
     title !== (initial?.title ?? '') ||
     description !== (initial?.description ?? '') ||
     price !== kesInputValue(initial?.priceMinor) ||
-    platformCategoryId !== (initial?.platformCategoryId ?? '') ||
     shopCategoryId !== (initial?.shopCategoryId ?? '')
 
   useEffect(() => {
@@ -71,7 +67,7 @@ export function ProductForm({
       title: title.trim(),
       description: description.trim() ? description.trim() : null,
       priceMinor,
-      platformCategoryId: platformCategoryId || null,
+      platformCategoryId: null,
       shopCategoryId: shopCategoryId || null,
     })
   }
@@ -108,7 +104,7 @@ export function ProductForm({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={labelClasses} htmlFor="product-price">
             Price (KES)
@@ -122,24 +118,6 @@ export function ProductForm({
             inputMode="decimal"
             required
           />
-        </div>
-        <div>
-          <label className={labelClasses} htmlFor="product-platform-category">
-            Platform category (optional)
-          </label>
-          <select
-            id="product-platform-category"
-            className={inputClasses}
-            value={platformCategoryId}
-            onChange={(event) => setPlatformCategoryId(event.target.value)}
-          >
-            <option value="">None</option>
-            {platformCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
         </div>
         <div>
           <label className={labelClasses} htmlFor="product-shop-category">

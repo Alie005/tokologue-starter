@@ -20,9 +20,9 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/workspace', icon: Home, end: true },
   { label: 'Shops', href: '/workspace/shops', icon: Store },
-  { label: 'Pending Orders', mobileLabel: 'Orders', href: '/workspace/orders', icon: ClipboardList },
+  { label: 'Orders', href: '/workspace/orders', icon: ClipboardList },
   { label: 'Billing', href: '/workspace/billing', icon: CreditCard },
-  { label: 'Sales', href: '/workspace/sales', icon: TrendingUp },
+  { label: 'Stats', href: '/workspace/sales', icon: TrendingUp },
   { label: 'Notifications', href: '/workspace/notifications', icon: Bell },
 ]
 
@@ -93,7 +93,7 @@ export function SellerLayout() {
   )
 
   return (
-    <div className="flex h-dvh flex-col bg-canvas text-ink lg:block lg:h-auto lg:min-h-dvh">
+    <div className="flex h-dvh flex-col bg-canvas text-ink lg:h-dvh lg:flex-col">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-line bg-white px-5 py-6 lg:flex lg:flex-col">
         <Link to="/workspace" className="mb-10 flex items-center gap-3 px-2" aria-label="Tokologue seller home">
           <TokologueMark />
@@ -138,7 +138,7 @@ export function SellerLayout() {
         </div>
       </aside>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:block lg:pl-64">
+      <div className="flex min-h-0 flex-1 flex-col lg:pl-64 lg:overflow-hidden">
         <header className="relative z-10 flex min-h-[72px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white/90 px-5 py-3 backdrop-blur md:px-9 lg:sticky lg:top-0">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <Link to="/workspace" aria-label="Tokologue seller home" className="lg:hidden">
@@ -164,7 +164,7 @@ export function SellerLayout() {
           </button>
         </header>
 
-        <main tabIndex={-1} className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-8 outline-none [scrollbar-gutter:stable] md:px-9 md:py-10 lg:overflow-visible">
+        <main tabIndex={-1} className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-5 py-8 outline-none [scrollbar-gutter:stable] md:px-9 md:py-10">
           <Outlet />
         </main>
       </div>
